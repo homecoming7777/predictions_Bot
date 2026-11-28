@@ -69,6 +69,27 @@ Every generated row has:
 
 The centralized deadline remains controlled by your existing `gameweek_deadlines` system.
 
+## Other Leagues results
+
+Matches whose `competition` is not `Premier League` (Champions League,
+LaLiga, Serie A, Bundesliga, Ligue 1, Botola, …) get their results from
+**ESPN's free public scoreboard API** (no key needed), cross-checked with
+Sportmonks when `SPORTMONKS_API_TOKEN` is set. They are saved through the
+same `myAdmin.php` save_result form as Premier League matches, so points
+are calculated the same way.
+
+- If the competition name is known (e.g. `LaLiga`, `Serie A`), only that
+  league is searched; otherwise (e.g. `Other Leagues`) the main European
+  leagues and cups are searched.
+- Both teams must match (home and away), kickoff within 36h of the site's
+  kickoff, and only one ESPN event may match.
+- Matches decided after extra time / penalties are **not** saved
+  automatically; the email report lists them under "Need manual entry".
+- Matches ESPN can't find are listed in the report under "not found on
+  ESPN (check team names)". Add the spelling to `TEAM_ALIASES` in
+  `bot/espn_results.py` if needed.
+- Set `ESPN_ENABLED=false` to turn this off.
+
 ## Safety
 
 - No FPL account login.

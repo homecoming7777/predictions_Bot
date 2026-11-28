@@ -14,6 +14,10 @@ from .backup_results import (
     SportmonksClient,
     find_final_result_for_match,
 )
+from .espn_results import (
+    ESPNClient,
+    find_result_for_match as find_espn_result_for_match,
+)
 from .notify import send_email_report
 from .monitor import run_monitor
 
@@ -305,6 +309,87 @@ def fetch_backup_results(
     return backup_results
 
 
+def fetch_espn_results(
+    config,
+    pending,
+    summary,
+):
+    """
+    Query ESPN for every pending Other Leagues match. Same contract as
+    fetch_backup_results: a failure never fails the bot, the match just
+    stays pending.
+    """
+
+    espn_results = {}
+
+    summary["espn_api"] = {
+        "enabled": bool(config.espn_enabled),
+        "provider": "espn",
+        "checked": 0,
+        "final": 0,
+        "waiting": 0,
+        "not_found": 0,
+        "needs_manual_entry": 0,
+        "errors": 0,
+        "ambiguous": 0,
+    }
+
+    if not config.espn_enabled or not pending:
+        return espn_results
+
+    client = ESPNClient()
+
+    stats = summary["espn_api"]
+
+    for match in pending:
+
+        stats["checked"] += 1
+
+        try:
+            response = find_espn_result_for_match(
+                client,
+                match,
+                config.site_timezone,
+            )
+        except Exception as exc:
+            stats["errors"] += 1
+            summary.setdefault("espn_errors", []).append(
+                {
+                    "match_id": match.get("id"),
+                    "home_team": match.get("home_team"),
+                    "away_team": match.get("away_team"),
+                    "error": f"{type(exc).__name__}: {exc}",
+                }
+            )
+            continue
+
+        if response is None:
+            stats["not_found"] += 1
+            summary.setdefault("espn_not_found", []).append(
+                {
+                    "match_id": match.get("id"),
+                    "home_team": match.get("home_team"),
+                    "away_team": match.get("away_team"),
+                    "competition": match.get("competition"),
+                    "match_date": match.get("match_date"),
+                }
+            )
+            continue
+
+        espn_results[match["id"]] = response
+
+        status = response.get("status")
+
+        if status in stats and status != "checked":
+            stats[status] += 1
+        elif status == "error":
+            stats["errors"] += 1
+        else:
+            stats["waiting"] += 1
+
+    return espn_results
+
+
 def _is_premier_league(match):
     return (
         (match.get("competition") or "").strip().casefold()
@@ -346,10 +431,11 @@ def check_and_apply_results(
     # the site (Premier League + Other Leagues can use the same
     # gameweek number). FPL only ever knows about Premier League
     # fixtures, so it can only ever resolve Premier League rows.
-    # Other Leagues rows are resolved through the Sportmonks backup
-    # provider instead (see fetch_backup_results / results.compare_results),
-    # which matches purely by team name + date and does not care which
-    # competition a match belongs to. The gameweek is only considered
+    # Other Leagues rows are resolved through ESPN (primary, see
+    # fetch_espn_results) cross-checked with the Sportmonks backup
+    # provider (see fetch_backup_results / results.compare_results).
+    # Results are saved through the same admin save_result form as
+    # Premier League rows, so the site scores them the same way. The gameweek is only considered
     # "complete" - and the next Premier League gameweek only gets
     # imported - once EVERY match this gameweek, across every
     # competition, has a safe final result.
@@ -381,8 +467,8 @@ def check_and_apply_results(
 
     # -------------------------------
     # Primary source for Premier League matches: FPL.
-    # Other Leagues matches get fpl_result=None below and can only
-    # ever be resolved by the Sportmonks backup.
+    # Other Leagues matches get fpl_result=None below and are resolved
+    # by ESPN and/or the Sportmonks backup.
     # -------------------------------
 
     fpl_index = {}
@@ -424,6 +510,17 @@ def check_and_apply_results(
     )
 
     # -------------------------------
+    # Primary source for Other Leagues: ESPN (free, no key).
+    # Premier League keeps its existing FPL + Sportmonks flow.
+    # -------------------------------
+
+    espn_results = fetch_espn_results(
+        config,
+        pending_other,
+        summary,
+    )
+
+    # -------------------------------
     # Compare providers
     # -------------------------------
 
@@ -453,8 +550,11 @@ def check_and_apply_results(
                 match,
                 fpl_result,
                 backup_result,
+                espn_results.get(match["id"]),
             )
         )
+
+        decision["competition"] = match.get("competition")
 
         decisions.append(
             decision
