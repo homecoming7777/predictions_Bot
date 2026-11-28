@@ -2,18 +2,19 @@ name: FPL Fixture Sync
 
 on:
   schedule:
-    - cron: "*/30 * * * *"
+    # Off-peak minutes: GitHub often drops schedules on :00 / :30.
+    - cron: "7,22,37,52 * * * *"
 
   workflow_dispatch:
     inputs:
       mode:
         description: Choose whether to preview or execute the import
         required: true
-        default: preview
+        default: execute
         type: choice
         options:
-          - preview
           - execute
+          - preview
 
 permissions:
   contents: read
