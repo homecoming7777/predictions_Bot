@@ -18,6 +18,10 @@ from .espn_results import (
     ESPNClient,
     find_result_for_match as find_espn_result_for_match,
 )
+from .football_data_results import (
+    FootballDataClient,
+    find_result_for_match as find_football_data_result_for_match,
+)
 from .notify import send_email_report
 from .monitor import run_monitor
 
@@ -390,6 +394,91 @@ def fetch_espn_results(
     return espn_results
 
 
+def fetch_football_data_results(
+    config,
+    pending,
+    summary,
+):
+    """
+    Query football-data.org for every pending Other Leagues match.
+    Skipped when FOOTBALL_DATA_API_TOKEN is not set. Never fails the bot.
+    """
+
+    fd_results = {}
+
+    stats = {
+        "enabled": bool(config.football_data_enabled),
+        "provider": "football_data",
+        "checked": 0,
+        "final": 0,
+        "waiting": 0,
+        "not_found": 0,
+        "needs_manual_entry": 0,
+        "errors": 0,
+        "ambiguous": 0,
+    }
+
+    summary["football_data_api"] = stats
+
+    if not config.football_data_enabled or not pending:
+        return fd_results
+
+    try:
+        client = FootballDataClient(config.football_data_api_token)
+    except Exception as exc:
+        stats["errors"] += 1
+        stats["error"] = f"{type(exc).__name__}: {exc}"
+        return fd_results
+
+    for match in pending:
+
+        stats["checked"] += 1
+
+        try:
+            response = find_football_data_result_for_match(
+                client,
+                match,
+                config.site_timezone,
+            )
+        except Exception as exc:
+            stats["errors"] += 1
+            summary.setdefault("football_data_errors", []).append(
+                {
+                    "match_id": match.get("id"),
+                    "home_team": match.get("home_team"),
+                    "away_team": match.get("away_team"),
+                    "error": f"{type(exc).__name__}: {exc}",
+                }
+            )
+            continue
+
+        if response is None:
+            stats["not_found"] += 1
+            summary.setdefault("football_data_not_found", []).append(
+                {
+                    "match_id": match.get("id"),
+                    "home_team": match.get("home_team"),
+                    "away_team": match.get("away_team"),
+                    "competition": match.get("competition"),
+                    "match_date": match.get("match_date"),
+                }
+            )
+            continue
+
+        fd_results[match["id"]] = response
+
+        status = response.get("status")
+
+        if status in ("final", "needs_manual_entry", "ambiguous"):
+            stats[status] += 1
+        elif status == "error":
+            stats["errors"] += 1
+        else:
+            stats["waiting"] += 1
+
+    return fd_results
+
+
 def _is_premier_league(match):
     return (
         (match.get("competition") or "").strip().casefold()
@@ -520,6 +609,14 @@ def check_and_apply_results(
         summary,
     )
 
+    # Official API (free key) for Other Leagues - cross-checks ESPN and
+    # covers runs where ESPN refuses requests from GitHub's servers.
+    football_data_results = fetch_football_data_results(
+        config,
+        pending_other,
+        summary,
+    )
+
     # -------------------------------
     # Compare providers
     # -------------------------------
@@ -551,6 +648,7 @@ def check_and_apply_results(
                 fpl_result,
                 backup_result,
                 espn_results.get(match["id"]),
+                football_data_results.get(match["id"]),
             )
         )
 

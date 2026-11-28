@@ -90,6 +90,19 @@ are calculated the same way.
   `bot/espn_results.py` if needed.
 - Set `ESPN_ENABLED=false` to turn this off.
 
+**Recommended: football-data.org (free key).** ESPN may refuse requests
+coming from GitHub's servers (HTTP 403). football-data.org is an
+official API whose free tier covers Champions League, LaLiga, Serie A,
+Bundesliga, Ligue 1, Eredivisie, Primeira Liga and Championship:
+
+1. Register at https://www.football-data.org/client/register (free).
+2. Copy the API key from the email.
+3. GitHub repo → Settings → Secrets and variables → Actions → New
+   repository secret: `FOOTBALL_DATA_API_TOKEN` = your key.
+
+When both ESPN and football-data.org have a result they must agree,
+otherwise the match is blocked for safety (same as FPL vs Sportmonks).
+
 ## Safety
 
 - No FPL account login.

@@ -75,6 +75,8 @@ jobs:
 
           SPORTMONKS_API_TOKEN: ${{ secrets.SPORTMONKS_API_TOKEN }}
 
+          FOOTBALL_DATA_API_TOKEN: ${{ secrets.FOOTBALL_DATA_API_TOKEN }}
+
           HEADLESS: "true"
 
           ALLOW_UNSAFE_SITE: "true"

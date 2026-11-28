@@ -269,6 +269,7 @@ def compare_results(
     fpl_result,
     backup_result,
     espn_result=None,
+    football_data_result=None,
 ):
     """
     Decide whether a result can safely be saved.
@@ -315,6 +316,7 @@ def compare_results(
     for name, provider_result in (
         ("sportmonks", backup_result),
         ("espn", espn_result),
+        ("football_data", football_data_result),
     ):
         score = _final_score(provider_result)
         if score is not None:
@@ -325,8 +327,15 @@ def compare_results(
 
         # Surface WHY a match is still waiting (e.g. extra time needs a
         # manual entry) so it shows up in the report.
-        if espn_result and espn_result.get("status") not in (None, "final"):
-            waiting["espn"] = espn_result.get("reason") or espn_result.get("status")
+        for name, provider_result in (
+            ("espn", espn_result),
+            ("football_data", football_data_result),
+        ):
+            if provider_result and provider_result.get("status") not in (None, "final"):
+                waiting[name] = (
+                    provider_result.get("reason")
+                    or provider_result.get("status")
+                )
 
         return waiting
 
