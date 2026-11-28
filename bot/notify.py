@@ -72,6 +72,22 @@ def build_report_message(result: dict) -> str:
                 lines.append(
                     f"  - {d.get('home_team')} vs {d.get('away_team')}: "
                     f"FPL {d.get('fpl')} / Sportmonks {d.get('sportmonks')}"
+                    + (f" / ESPN {d.get('espn')}" if d.get('espn') else "")
+                )
+
+        manual = [w for w in waiting if w.get("espn") == "decided_after_extra_time_or_penalties"]
+        if manual:
+            lines.append("Need manual entry (extra time / penalties):")
+            for w in manual[:10]:
+                lines.append(f"  - {w.get('home_team')} vs {w.get('away_team')}")
+
+        not_found = results_data.get("espn_not_found") or []
+        if not_found:
+            lines.append("Other Leagues matches not found on ESPN (check team names):")
+            for m in not_found[:10]:
+                lines.append(
+                    f"  - {m.get('home_team')} vs {m.get('away_team')} "
+                    f"({m.get('competition') or '?'}, {m.get('match_date') or '?'})"
                 )
 
     if result.get("next_gameweek_added") is not None:

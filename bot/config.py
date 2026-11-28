@@ -73,6 +73,9 @@ class Config:
 
     sportmonks_api_token: str
 
+    # ---- ESPN results (Other Leagues) ----
+    espn_enabled: bool
+
     # ---- email report ----
     smtp_host: str
     smtp_port: int
@@ -195,6 +198,11 @@ def load_config() -> Config:
             os.getenv("SPORTMONKS_API_TOKEN")
             or ""
         ).strip(),
+
+        espn_enabled=env_bool(
+            "ESPN_ENABLED",
+            True,
+        ),
 
         smtp_host=(
             os.getenv("SMTP_HOST")

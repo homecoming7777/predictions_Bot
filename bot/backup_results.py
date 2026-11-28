@@ -352,16 +352,46 @@ class SportmonksClient:
 
         return payload
 
-    def fixtures_by_date(self, date_value):
+    def fixtures_by_date(self, date_value, max_pages=20):
+        """
+        All fixtures on a date. Sportmonks paginates this endpoint
+        (25 per page by default), so on busy days a match beyond the
+        first page used to be invisible and stayed "waiting" forever.
+        Walk every page and merge them into one payload.
+        """
 
-        return self.get(
-            f"/fixtures/date/{date_value}",
-            params={
-                "include": (
-                    "participants;scores;state;league"
-                )
-            },
-        )
+        all_fixtures = []
+        page = 1
+
+        while page <= max_pages:
+            payload = self.get(
+                f"/fixtures/date/{date_value}",
+                params={
+                    "include": (
+                        "participants;scores;state;league"
+                    ),
+                    "per_page": 50,
+                    "page": page,
+                },
+            )
+
+            data = payload.get("data")
+
+            if not isinstance(data, list):
+                if page == 1:
+                    return payload
+                break
+
+            all_fixtures.extend(data)
+
+            pagination = payload.get("pagination") or {}
+
+            if not pagination.get("has_more"):
+                break
+
+            page += 1
+
+        return {"data": all_fixtures}
 
 
 def _date_from_match(match):
