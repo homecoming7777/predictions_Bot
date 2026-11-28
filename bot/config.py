@@ -76,6 +76,9 @@ class Config:
     # ---- ESPN results (Other Leagues) ----
     espn_enabled: bool
 
+    # ---- football-data.org (Other Leagues, free key) ----
+    football_data_api_token: str
+
     # ---- email report ----
     smtp_host: str
     smtp_port: int
@@ -103,6 +106,10 @@ class Config:
     @property
     def sportmonks_enabled(self) -> bool:
         return bool(self.sportmonks_api_token.strip())
+
+    @property
+    def football_data_enabled(self) -> bool:
+        return bool(self.football_data_api_token.strip())
 
     @property
     def email_enabled(self) -> bool:
@@ -203,6 +210,11 @@ def load_config() -> Config:
             "ESPN_ENABLED",
             True,
         ),
+
+        football_data_api_token=(
+            os.getenv("FOOTBALL_DATA_API_TOKEN")
+            or ""
+        ).strip(),
 
         smtp_host=(
             os.getenv("SMTP_HOST")

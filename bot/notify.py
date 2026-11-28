@@ -73,17 +73,50 @@ def build_report_message(result: dict) -> str:
                     f"  - {d.get('home_team')} vs {d.get('away_team')}: "
                     f"FPL {d.get('fpl')} / Sportmonks {d.get('sportmonks')}"
                     + (f" / ESPN {d.get('espn')}" if d.get('espn') else "")
+                    + (
+                        f" / football-data {d.get('football_data')}"
+                        if d.get('football_data') else ""
+                    )
                 )
 
-        manual = [w for w in waiting if w.get("espn") == "decided_after_extra_time_or_penalties"]
+        manual_reason = "decided_after_extra_time_or_penalties"
+        manual = [
+            w for w in waiting
+            if manual_reason in (w.get("espn"), w.get("football_data"))
+        ]
         if manual:
             lines.append("Need manual entry (extra time / penalties):")
             for w in manual[:10]:
                 lines.append(f"  - {w.get('home_team')} vs {w.get('away_team')}")
 
-        not_found = results_data.get("espn_not_found") or []
+        # Only flag "not found" when no Other Leagues source found it.
+        espn_missing = {m.get("match_id") for m in results_data.get("espn_not_found") or []}
+        fd_missing = {m.get("match_id") for m in results_data.get("football_data_not_found") or []}
+        espn_ok = (results_data.get("espn_api") or {}).get("errors", 0) == 0
+        fd_on = (results_data.get("football_data_api") or {}).get("enabled")
+
+        not_found = [
+            m for m in (
+                results_data.get("football_data_not_found")
+                or results_data.get("espn_not_found")
+                or []
+            )
+            if (not espn_ok or m.get("match_id") in espn_missing)
+            and (not fd_on or m.get("match_id") in fd_missing)
+        ]
+        espn_stats = results_data.get("espn_api") or {}
+        if (
+            not fd_on
+            and espn_stats.get("checked")
+            and espn_stats.get("errors") == espn_stats.get("checked")
+        ):
+            lines.append(
+                "WARNING: Other Leagues results unavailable (ESPN refused "
+                "the requests). Add the FOOTBALL_DATA_API_TOKEN secret."
+            )
+
         if not_found:
-            lines.append("Other Leagues matches not found on ESPN (check team names):")
+            lines.append("Other Leagues matches not found (check team names):")
             for m in not_found[:10]:
                 lines.append(
                     f"  - {m.get('home_team')} vs {m.get('away_team')} "

@@ -49,6 +49,7 @@ COMPETITION_SLUGS = {
     "la liga": ["esp.1"],
     "liga": ["esp.1"],
     "serie a": ["ita.1"],
+    "seria a": ["ita.1"],
     "bundesliga": ["ger.1"],
     "ligue 1": ["fra.1"],
     "ligue1": ["fra.1"],
@@ -126,6 +127,10 @@ TEAM_ALIASES = {
     "leeds": "leeds united",
     # Spain
     "barca": "barcelona",
+    "barcelone": "barcelona",
+    "deportivo": "deportivo coruna",
+    "deportivo la coruna": "deportivo coruna",
+    "depor": "deportivo coruna",
     "atletico": "atletico madrid",
     "atleti": "atletico madrid",
     "atl madrid": "atletico madrid",
