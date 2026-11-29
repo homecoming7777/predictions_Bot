@@ -69,6 +69,19 @@ Every generated row has:
 
 The centralized deadline remains controlled by your existing `gameweek_deadlines` system.
 
+## When the bot runs
+
+A quick gate job (`bot/gate.py`, a few seconds, no browser) runs every
+15 minutes. The full bot only runs:
+
+- right after a match on the website ends (kickoff + 2h), for 20 minutes;
+- once every hour as a safety run (deadline emails, next-gameweek import,
+  late results);
+- whenever you press **Run workflow** (executes by default).
+
+The full bot saves the kickoff times of unfinished matches to
+`state/match_schedule.json` (kept in the GitHub Actions cache) for the gate.
+
 ## Other Leagues results
 
 Matches whose `competition` is not `Premier League` (Champions League,
