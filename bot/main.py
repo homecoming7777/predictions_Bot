@@ -17,6 +17,7 @@ from .backup_results import (
 from .espn_results import (
     ESPNClient,
     find_result_for_match as find_espn_result_for_match,
+    site_kickoff_utc,
 )
 from .football_data_results import (
     FootballDataClient,
@@ -479,6 +480,50 @@ def fetch_football_data_results(
     return fd_results
 
 
+SCHEDULE_PATH = Path("state") / "match_schedule.json"
+
+
+def write_match_schedule(pending, site_tz, gameweek, path=SCHEDULE_PATH):
+    """
+    Save kickoff times (UTC) of matches still waiting for a result.
+    Read by bot/gate.py. Never raises.
+    """
+
+    try:
+        rows = []
+
+        for match in pending:
+            kickoff = site_kickoff_utc(match, site_tz)
+            if kickoff is None:
+                continue
+            rows.append(
+                {
+                    "match_id": match.get("id"),
+                    "home_team": match.get("home_team"),
+                    "away_team": match.get("away_team"),
+                    "competition": match.get("competition"),
+                    "kickoff_utc": kickoff.isoformat(),
+                }
+            )
+
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            json.dumps(
+                {
+                    "written_at": datetime.now(timezone.utc).isoformat(),
+                    "gameweek": gameweek,
+                    "pending_matches": rows,
+                },
+                indent=2,
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+    except Exception as exc:
+        print(f"[schedule] could not write match schedule: {exc}")
+
+
 def _is_premier_league(match):
     return (
         (match.get("competition") or "").strip().casefold()
@@ -514,6 +559,14 @@ def check_and_apply_results(
     all_matches = matches_resp.get(
         "matches",
         [],
+    )
+
+    # Tell the 15-minute run gate (bot/gate.py) when this gameweek's
+    # unfinished matches end, so the bot runs right after each one.
+    write_match_schedule(
+        results_mod.pending_matches(all_matches),
+        config.site_timezone,
+        latest,
     )
 
     # `matches` (gameweek numbers) are shared across competitions on

@@ -2,8 +2,10 @@ name: FPL Fixture Sync
 
 on:
   schedule:
-    # Off-peak minutes: GitHub often drops schedules on :00 / :30.
-    - cron: "7,22,37,52 * * * *"
+    # Quick gate check every 15 min (off-peak minutes: GitHub often
+    # drops schedules on :00 / :30). The full bot only runs right after
+    # a match on the website ends, plus one safety run per hour.
+    - cron: "2,17,32,47 * * * *"
 
   workflow_dispatch:
     inputs:
@@ -24,10 +26,47 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+      reason: ${{ steps.decide.outputs.reason }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          sparse-checkout: bot/gate.py
+          sparse-checkout-cone-mode: false
+
+      - name: Restore match schedule
+        uses: actions/cache/restore@v4
+        with:
+          path: state/match_schedule.json
+          key: match-schedule-${{ github.run_id }}
+          restore-keys: match-schedule-
+
+      - name: Decide whether to run the bot
+        id: decide
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "reason=started manually" >> "$GITHUB_OUTPUT"
+            echo "[gate] started manually -> run=true"
+          else
+            python3 bot/gate.py state/match_schedule.json
+          fi
+
   sync:
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
 
     steps:
+      - name: Why this run
+        run: echo "Running because ${{ needs.gate.outputs.reason }}"
+
       - name: Checkout repository
         uses: actions/checkout@v5
 
@@ -91,6 +130,13 @@ jobs:
             python -m bot.main
           fi
 
+      - name: Save match schedule for the gate
+        if: always() && hashFiles('state/match_schedule.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: state/match_schedule.json
+          key: match-schedule-${{ github.run_id }}-${{ github.run_attempt }}
+
       - name: Upload bot results
         if: always()
         uses: actions/upload-artifact@v4
@@ -99,4 +145,5 @@ jobs:
           path: |
             sql/*.sql
             reports/*
+            state/match_schedule.json
           if-no-files-found: ignore
