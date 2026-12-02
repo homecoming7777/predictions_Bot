@@ -71,16 +71,20 @@ The centralized deadline remains controlled by your existing `gameweek_deadlines
 
 ## When the bot runs
 
-A quick gate job (`bot/gate.py`, a few seconds, no browser) runs every
-15 minutes. The full bot only runs:
+The bot keeps itself running. At the end of every run, the `next-run`
+job waits and then starts the next run:
 
-- right after a match on the website ends (kickoff + 2h), for 20 minutes;
-- once every hour as a safety run (deadline emails, next-gameweek import,
-  late results);
-- whenever you press **Run workflow** (executes by default).
+- when the next match on the website ends (kickoff + 2h);
+- 20 minutes later again if a finished match still has no result;
+- at most one hour later otherwise (safety run: deadline emails,
+  next-gameweek import).
 
-The full bot saves the kickoff times of unfinished matches to
-`state/match_schedule.json` (kept in the GitHub Actions cache) for the gate.
+Only one waiting run exists at a time (a newer one cancels an older one;
+those "cancelled" runs are normal). GitHub's schedule (every 15 min) is
+only a backup that restarts the chain if it ever stops: its quick gate
+(`bot/gate.py`) runs the full bot when a match has ended without a
+result or the last run is about an hour old. **Run workflow** always
+runs the bot immediately.
 
 ## Other Leagues results
 
