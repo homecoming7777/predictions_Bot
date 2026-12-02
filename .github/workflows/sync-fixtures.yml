@@ -1,10 +1,11 @@
 name: FPL Fixture Sync
 
 on:
+  # Main trigger: every run starts the next one itself (see the
+  # "next-run" job), timed for the next match end and at most an hour
+  # later. GitHub's schedule is unreliable (it skipped ~98% of runs),
+  # so it only serves as a backup to restart the chain if it stops.
   schedule:
-    # Quick gate check every 15 min (off-peak minutes: GitHub often
-    # drops schedules on :00 / :30). The full bot only runs right after
-    # a match on the website ends, plus one safety run per hour.
     - cron: "2,17,32,47 * * * *"
 
   workflow_dispatch:
@@ -20,10 +21,6 @@ on:
 
 permissions:
   contents: read
-
-concurrency:
-  group: fpl-fixture-sync
-  cancel-in-progress: false
 
 jobs:
   gate:
@@ -62,6 +59,9 @@ jobs:
     needs: gate
     if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
+    concurrency:
+      group: fpl-fixture-sync
+      cancel-in-progress: false
 
     steps:
       - name: Why this run
@@ -147,3 +147,50 @@ jobs:
             reports/*
             state/match_schedule.json
           if-no-files-found: ignore
+
+  # Keeps the bot running by itself: waits until the next match on the
+  # website ends (or a retry / hourly safety run is due), then starts the
+  # next run. Only one waiter exists at a time: a newer run's waiter
+  # cancels an older sleeping one, so the chain never multiplies.
+  next-run:
+    needs: [gate, sync]
+    if: >-
+      always() &&
+      !(github.event_name == 'workflow_dispatch' && inputs.mode == 'preview')
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      actions: write
+    concurrency:
+      group: fpl-next-run
+      cancel-in-progress: true
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          sparse-checkout: bot/gate.py
+          sparse-checkout-cone-mode: false
+
+      - name: Restore latest match schedule
+        uses: actions/cache/restore@v4
+        with:
+          path: state/match_schedule.json
+          key: match-schedule-next-${{ github.run_id }}
+          restore-keys: match-schedule-
+
+      - name: Wait until the next match ends
+        run: |
+          SECONDS_TO_WAIT=$(python3 bot/gate.py --sleep state/match_schedule.json)
+          echo "Next run in $((SECONDS_TO_WAIT / 60)) min ($(date -u -d "+${SECONDS_TO_WAIT} seconds" '+%Y-%m-%d %H:%M UTC'))"
+          sleep "$SECONDS_TO_WAIT"
+
+      - name: Start the next run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run sync-fixtures.yml \
+            --repo "${{ github.repository }}" \
+            --ref "${{ github.event.repository.default_branch }}" \
+            -f mode=execute
