@@ -117,6 +117,10 @@ jobs:
 
           FOOTBALL_DATA_API_TOKEN: ${{ secrets.FOOTBALL_DATA_API_TOKEN }}
 
+          # bot_admin_api.php: kickoff sync + auto Other Leagues
+          BOT_ADMIN_TOKEN: ${{ secrets.BOT_ADMIN_TOKEN }}
+          BOT_ADMIN_API_PATH: ${{ secrets.BOT_ADMIN_API_PATH }}
+
           HEADLESS: "true"
 
           ALLOW_UNSAFE_SITE: "true"

@@ -7,3 +7,4 @@ reports/*
 logs/*
 !logs/.gitkeep
 state/
+website/bot_secret.php

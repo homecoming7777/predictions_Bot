@@ -20,6 +20,7 @@ Same safety rules as the other providers:
 """
 
 from datetime import datetime, timedelta, timezone
+import time
 
 import requests
 
@@ -60,6 +61,9 @@ COMPETITION_CODES = {
 }
 
 
+POSTPONED_STATUSES = {"POSTPONED", "SUSPENDED", "CANCELLED", "CANCELED"}
+
+
 def codes_for_competition(competition):
     return COMPETITION_CODES.get(_norm(competition)) or list(FREE_COMPETITIONS)
 
@@ -96,6 +100,9 @@ def match_to_result(fd_match):
         "football_data_status": status or None,
     }
 
+    if status in POSTPONED_STATUSES:
+        return {**base, "status": "postponed", "reason": f"football_data_{status.lower()}"}
+
     if status != "FINISHED":
         return {**base, "status": "pending", "reason": "football_data_not_finished"}
 
@@ -125,7 +132,7 @@ def match_to_result(fd_match):
 
 
 class FootballDataClient:
-    def __init__(self, token, session=None):
+    def __init__(self, token, session=None, sleep=None):
         token = (token or "").strip()
         if not token:
             raise ValueError("FOOTBALL_DATA_API_TOKEN is empty.")
@@ -139,31 +146,51 @@ class FootballDataClient:
             }
         )
         self._cache = {}
+        self._sleep = sleep or time.sleep
 
-    def matches(self, start_date, end_date):
+    def _get(self, path, params=None):
+        """GET with one polite retry when the 10 requests/minute limit hits."""
+
+        for attempt in range(2):
+            response = self.session.get(
+                f"{BASE_URL}{path}", params=params or {}, timeout=30
+            )
+
+            if response.status_code == 429 and attempt == 0:
+                try:
+                    wait = int(response.headers.get("X-RequestCounter-Reset") or 60)
+                except ValueError:
+                    wait = 60
+                self._sleep(min(max(wait, 1), 65))
+                continue
+
+            response.raise_for_status()
+            return response.json()
+
+        response.raise_for_status()
+        return {}
+
+    def matches(self, start_date, end_date, competitions=None):
         """
-        All free-tier matches between two dates (inclusive), one request,
-        cached per run.
+        Matches between two dates (inclusive), one request, cached per
+        run. Defaults to every free-tier competition.
         """
 
-        key = (start_date.isoformat(), end_date.isoformat())
+        codes = ",".join(competitions or FREE_COMPETITIONS)
+        key = (start_date.isoformat(), end_date.isoformat(), codes)
 
         if key in self._cache:
             return self._cache[key]
 
-        response = self.session.get(
-            f"{BASE_URL}/matches",
-            params={
+        payload = self._get(
+            "/matches",
+            {
                 "dateFrom": start_date.isoformat(),
                 "dateTo": end_date.isoformat(),
-                "competitions": ",".join(FREE_COMPETITIONS),
+                "competitions": codes,
             },
-            timeout=30,
         )
 
-        response.raise_for_status()
-
-        payload = response.json()
         data = payload.get("matches") if isinstance(payload, dict) else None
 
         if not isinstance(data, list):
@@ -173,12 +200,55 @@ class FootballDataClient:
 
         return data
 
+    def standings(self, code):
+        """{team_id: league position} for a competition (cached)."""
 
-def find_result_for_match(client, match, site_tz):
+        key = ("standings", code)
+
+        if key in self._cache:
+            return self._cache[key]
+
+        payload = self._get(f"/competitions/{code}/standings")
+
+        positions = {}
+
+        for block in (payload or {}).get("standings") or []:
+            if str(block.get("type") or "TOTAL").upper() != "TOTAL":
+                continue
+            for row in block.get("table") or []:
+                team_id = (row.get("team") or {}).get("id")
+                if team_id is not None and row.get("position") is not None:
+                    positions.setdefault(int(team_id), int(row["position"]))
+
+        self._cache[key] = positions
+
+        return positions
+
+
+_CLIENTS = {}
+
+
+def get_client(token):
+    """One shared client per run, so caches and rate limits are shared."""
+
+    token = (token or "").strip()
+
+    if token not in _CLIENTS:
+        _CLIENTS[token] = FootballDataClient(token)
+
+    return _CLIENTS[token]
+
+
+def find_fd_match(client, match, site_tz):
+    """
+    The football-data.org match for a site match (any status).
+    Returns (fd_match | None, error_reason | None).
+    """
+
     kickoff = site_kickoff_utc(match, site_tz)
 
     if kickoff is None:
-        return {"provider": "football_data", "status": "error", "reason": "invalid_match_date"}
+        return None, "invalid_match_date"
 
     start = (kickoff - timedelta(days=1)).date()
     end = (kickoff + timedelta(days=1)).date()
@@ -211,18 +281,28 @@ def find_result_for_match(client, match, site_tz):
         candidates[str(fd_match.get("id"))] = fd_match
 
     if not candidates:
-        return None
+        return None, None
 
     if len(candidates) > 1:
-        return {
-            "provider": "football_data",
-            "status": "ambiguous",
-            "reason": "multiple_matching_matches",
-            "count": len(candidates),
-        }
+        return None, "multiple_matching_matches"
 
-    fd_match = next(iter(candidates.values()))
+    return next(iter(candidates.values())), None
+
+
+def find_result_for_match(client, match, site_tz):
+    fd_match, error = find_fd_match(client, match, site_tz)
+
+    if error == "invalid_match_date":
+        return {"provider": "football_data", "status": "error", "reason": error}
+
+    if error == "multiple_matching_matches":
+        return {"provider": "football_data", "status": "ambiguous", "reason": error}
+
+    if fd_match is None:
+        return None
+
     result = match_to_result(fd_match)
     result["competition_code"] = (fd_match.get("competition") or {}).get("code")
+    result["utc_date"] = fd_match.get("utcDate")
 
     return result
