@@ -79,6 +79,16 @@ class Config:
     # ---- football-data.org (Other Leagues, free key) ----
     football_data_api_token: str
 
+    # ---- bot_admin_api.php (kickoff sync, auto Other Leagues) ----
+    bot_admin_api_path: str
+    bot_admin_token: str
+    kickoff_sync_enabled: bool
+    other_leagues_auto: bool
+    other_leagues_count: int
+    other_leagues_competitions: str
+    other_leagues_max_per_competition: int
+    stuck_match_hours: float
+
     # ---- email report ----
     smtp_host: str
     smtp_port: int
@@ -110,6 +120,14 @@ class Config:
     @property
     def football_data_enabled(self) -> bool:
         return bool(self.football_data_api_token.strip())
+
+    @property
+    def admin_api_enabled(self) -> bool:
+        return bool(self.bot_admin_token.strip())
+
+    @property
+    def admin_api_url(self) -> str:
+        return _join_url(self.website_url, self.bot_admin_api_path)
 
     @property
     def email_enabled(self) -> bool:
@@ -215,6 +233,46 @@ def load_config() -> Config:
             os.getenv("FOOTBALL_DATA_API_TOKEN")
             or ""
         ).strip(),
+
+        bot_admin_api_path=(
+            os.getenv("BOT_ADMIN_API_PATH")
+            or "/bot_admin_api.php"
+        ).strip(),
+
+        bot_admin_token=(
+            os.getenv("BOT_ADMIN_TOKEN")
+            or ""
+        ).strip(),
+
+        kickoff_sync_enabled=env_bool(
+            "KICKOFF_SYNC",
+            True,
+        ),
+
+        other_leagues_auto=env_bool(
+            "OTHER_LEAGUES_AUTO",
+            True,
+        ),
+
+        other_leagues_count=env_int(
+            "OTHER_LEAGUES_COUNT",
+            5,
+        ),
+
+        other_leagues_competitions=(
+            os.getenv("OTHER_LEAGUES_COMPETITIONS")
+            or "CL,PD,SA,BL1,FL1"
+        ).strip(),
+
+        other_leagues_max_per_competition=env_int(
+            "OTHER_LEAGUES_MAX_PER_COMPETITION",
+            2,
+        ),
+
+        stuck_match_hours=env_float(
+            "STUCK_MATCH_HOURS",
+            24.0,
+        ),
 
         smtp_host=(
             os.getenv("SMTP_HOST")

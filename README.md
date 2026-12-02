@@ -86,6 +86,21 @@ only a backup that restarts the chain if it ever stops: its quick gate
 result or the last run is about an hour old. **Run workflow** always
 runs the bot immediately.
 
+## Admin automation
+
+See `website/README.md` to install `bot_admin_api.php` on the site.
+
+- **Kickoff sync** - matches moved before kickoff get their new time.
+- **Stuck matches** - a postponed match, or a match with no automatic
+  result 24h after kickoff (e.g. CAF / Botola, which no free source
+  covers), stops blocking the next gameweek. The email report lists it
+  under "ACTION NEEDED" so you can enter the score in myAdmin.
+- **Other Leagues auto-pick** - a gameweek with 10 Premier League matches
+  and no other matches gets the biggest Other Leagues matches of that
+  weekend added automatically (you can still edit them in
+  manage_other_matches.php before the deadline). If you add your own
+  matches first, the bot leaves the gameweek alone.
+
 ## Other Leagues results
 
 Matches whose `competition` is not `Premier League` (Champions League,

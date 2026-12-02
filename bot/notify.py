@@ -22,6 +22,64 @@ def _fmt_gw(value):
     return f"GW{value}" if value is not None else "GW?"
 
 
+def admin_task_lines(result: dict) -> list:
+    """Kickoff changes, matches that stopped blocking, auto-picked matches."""
+
+    lines = []
+    results_data = result.get("results") or {}
+
+    given_up = results_data.get("given_up") or []
+    if given_up:
+        lines.append(
+            "ACTION NEEDED - no longer blocking the next gameweek "
+            "(enter the score in myAdmin, or leave it empty if postponed):"
+        )
+        for m in given_up[:10]:
+            why = (
+                "postponed" if m.get("reason") == "postponed"
+                else "no automatic result source"
+            )
+            lines.append(
+                f"  - {m.get('home_team')} vs {m.get('away_team')} "
+                f"({m.get('competition') or '?'}, {m.get('match_date') or '?'}) - {why}"
+            )
+
+    sync = results_data.get("kickoff_sync") or {}
+    for c in (sync.get("changed") or [])[:10]:
+        lines.append(
+            f"Kickoff moved: {c.get('home_team')} vs {c.get('away_team')} "
+            f"{c.get('old_match_date')} -> {c.get('new_match_date')}"
+            + (" (preview)" if c.get("preview") else "")
+            + (f" | GW deadline now {c.get('new_deadline')}" if c.get("deadline_changed") else "")
+        )
+    for c in (sync.get("rejected") or [])[:5]:
+        lines.append(
+            f"Kickoff change NOT applied: {c.get('home_team')} vs {c.get('away_team')} "
+            f"-> {c.get('new_match_date')} ({c.get('reason')}). Please check it."
+        )
+
+    auto = result.get("other_leagues_auto") or {}
+    rows = auto.get("added") or (auto.get("picked") if auto.get("preview") else None) or []
+    if rows:
+        verb = "would add" if auto.get("preview") else "added"
+        lines.append(
+            f"Other Leagues: bot {verb} {len(rows)} match(es) to "
+            f"{_fmt_gw(auto.get('gameweek'))} (edit in manage_other_matches.php "
+            "before the deadline if you want):"
+        )
+        for r in rows:
+            new = r.get("new_team_names") or []
+            lines.append(
+                f"  - {r.get('home_team')} vs {r.get('away_team')} "
+                f"({r.get('competition')}, {r.get('match_date')})"
+                + (f" | new team name(s): {', '.join(new)}" if new else "")
+            )
+    for err in (auto.get("errors") or [])[:3]:
+        lines.append(f"Other Leagues auto-pick problem: {err}")
+
+    return lines
+
+
 def build_report_message(result: dict) -> str:
     lines = []
 
@@ -122,6 +180,8 @@ def build_report_message(result: dict) -> str:
                     f"  - {m.get('home_team')} vs {m.get('away_team')} "
                     f"({m.get('competition') or '?'}, {m.get('match_date') or '?'})"
                 )
+
+    lines.extend(admin_task_lines(result))
 
     if result.get("next_gameweek_added") is not None:
         lines.append(

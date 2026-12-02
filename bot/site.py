@@ -337,6 +337,58 @@ class Site:
 
         return data
 
+    # ------------------------------------------------------------------
+    # bot_admin_api.php (restricted write actions, separate token)
+    # ------------------------------------------------------------------
+
+    def _admin_url(self, action):
+        params = {
+            "action": action,
+            "token": self.c.bot_admin_token,
+        }
+        return f"{self.c.admin_api_url}?{urlencode(params)}"
+
+    def _parse_admin_json(self, text):
+        try:
+            data = json.loads(text.strip())
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(
+                "bot_admin_api.php returned non-JSON response "
+                "(is it uploaded?): " + text[:500]
+            ) from exc
+        return data
+
+    def admin_get(self, action):
+        """GET bot_admin_api.php. Returns the JSON dict (success or not)."""
+
+        url = self._admin_url(action)
+
+        self._goto(url)
+        body = self._body_text()
+
+        if self._is_infinityfree_challenge():
+            self._wait_for_infinityfree()
+            self.page.goto(url, wait_until="domcontentloaded", timeout=60000)
+            self.page.wait_for_timeout(1000)
+            body = self._body_text()
+
+        return self._parse_admin_json(body or "")
+
+    def admin_post(self, action, form):
+        """POST bot_admin_api.php. Returns the JSON dict (success or not)."""
+
+        url = self._admin_url(action)
+
+        response = self.context.request.post(url, form=form, timeout=60000)
+        text = response.text()
+
+        if "This site requires Javascript" in text:
+            self._goto(url)
+            response = self.context.request.post(url, form=form, timeout=60000)
+            text = response.text()
+
+        return self._parse_admin_json(text)
+
     def import_sql(self, gw, sql):
 
         params = {

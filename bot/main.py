@@ -20,9 +20,10 @@ from .espn_results import (
     site_kickoff_utc,
 )
 from .football_data_results import (
-    FootballDataClient,
+    get_client as get_football_data_client,
     find_result_for_match as find_football_data_result_for_match,
 )
+from . import admin_tasks
 from .notify import send_email_report
 from .monitor import run_monitor
 
@@ -425,7 +426,7 @@ def fetch_football_data_results(
         return fd_results
 
     try:
-        client = FootballDataClient(config.football_data_api_token)
+        client = get_football_data_client(config.football_data_api_token)
     except Exception as exc:
         stats["errors"] += 1
         stats["error"] = f"{type(exc).__name__}: {exc}"
@@ -472,6 +473,8 @@ def fetch_football_data_results(
 
         if status in ("final", "needs_manual_entry", "ambiguous"):
             stats[status] += 1
+        elif status == "postponed":
+            stats["postponed"] = stats.get("postponed", 0) + 1
         elif status == "error":
             stats["errors"] += 1
         else:
@@ -522,6 +525,15 @@ def write_match_schedule(pending, site_tz, gameweek, path=SCHEDULE_PATH):
         )
     except Exception as exc:
         print(f"[schedule] could not write match schedule: {exc}")
+
+
+def _fd_client_or_none(config):
+    if not config.football_data_enabled:
+        return None
+    try:
+        return get_football_data_client(config.football_data_api_token)
+    except Exception:
+        return None
 
 
 def _is_premier_league(match):
@@ -614,6 +626,7 @@ def check_and_apply_results(
     # -------------------------------
 
     fpl_index = {}
+    fpl_kickoffs = {}
 
     if pending_pl:
         fpl = FPLClient()
@@ -639,6 +652,8 @@ def check_and_apply_results(
                 teams,
             )
         )
+
+        fpl_kickoffs = admin_tasks.fpl_kickoff_index(raw, teams)
 
     # -------------------------------
     # Backup source for EVERYONE (Premier League + Other Leagues):
@@ -669,6 +684,32 @@ def check_and_apply_results(
         pending_other,
         summary,
     )
+
+    # -------------------------------
+    # Kickoff sync: matches moved before kickoff (TV picks, etc.)
+    # -------------------------------
+
+    fd_client = None
+
+    if config.football_data_enabled:
+        try:
+            fd_client = get_football_data_client(config.football_data_api_token)
+        except Exception:
+            fd_client = None
+
+    try:
+        admin_tasks.sync_kickoffs(
+            site,
+            config,
+            latest,
+            all_matches,
+            fpl_kickoffs,
+            fd_client,
+            summary,
+            dry,
+        )
+    except Exception as exc:
+        summary["kickoff_sync"] = {"errors": [f"{type(exc).__name__}: {exc}"]}
 
     # -------------------------------
     # Compare providers
@@ -839,8 +880,8 @@ def check_and_apply_results(
             for d in updates
         }
 
-        still_pending = [
-            m["id"]
+        still_pending_matches = [
+            m
             for m in pending
             if m["id"]
             not in updated_ids
@@ -857,20 +898,40 @@ def check_and_apply_results(
             [],
         )
 
-        still_pending = [
-            m["id"]
+        still_pending_matches = [
+            m
             for m in final_matches
             if m.get("home_score") is None
             or m.get("away_score") is None
         ]
 
+    still_pending = [m["id"] for m in still_pending_matches]
+
     summary[
         "still_pending_after"
     ] = still_pending
 
+    # -------------------------------
+    # Postponed matches, and matches with no result STUCK_MATCH_HOURS
+    # after kickoff (e.g. competitions no source covers), stop blocking
+    # the next gameweek. The admin gets them in the report to enter by
+    # hand (or leave void when postponed).
+    # -------------------------------
+
+    given_up = admin_tasks.classify_stuck(
+        still_pending_matches,
+        config.site_timezone,
+        admin_tasks._now(),
+        config.stuck_match_hours,
+        football_data_results,
+        fpl_kickoffs,
+    )
+
+    summary["given_up"] = given_up
+
     result["results"] = summary
 
-    return len(still_pending) == 0
+    return len(still_pending) == len(given_up)
 
 
 def main():
@@ -944,6 +1005,22 @@ def main():
                 config,
                 result,
             )
+
+            # Auto-add Other Leagues matches to a gameweek that has its
+            # 10 Premier League matches and none yet (never raises).
+            try:
+                admin_tasks.maybe_add_other_matches(
+                    site,
+                    config,
+                    latest,
+                    _fd_client_or_none(config),
+                    result,
+                    dry,
+                )
+            except Exception as exc:
+                result["other_leagues_auto"] = {
+                    "errors": [f"{type(exc).__name__}: {exc}"]
+                }
 
             gameweek_complete = (
                 check_and_apply_results(
@@ -1233,6 +1310,20 @@ def main():
                     "Post-import verification "
                     "failed."
                 )
+
+            try:
+                admin_tasks.maybe_add_other_matches(
+                    site,
+                    config,
+                    target,
+                    _fd_client_or_none(config),
+                    result,
+                    dry,
+                )
+            except Exception as exc:
+                result["other_leagues_auto"] = {
+                    "errors": [f"{type(exc).__name__}: {exc}"]
+                }
 
             gap_hours, allow_personal = compute_report_gap(
                 site,
