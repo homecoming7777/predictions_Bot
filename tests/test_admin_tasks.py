@@ -332,3 +332,21 @@ def test_maybe_add_skips_when_gameweek_starts_soon(monkeypatch):
     at.maybe_add_other_matches(FakeSite(matches=pl), _config(), 14, FakeFD([], {}), result, dry=False)
 
     assert result["other_leagues_auto"]["skipped"] == "gameweek starts too soon"
+
+
+def test_admin_api_health_check():
+    ok = at.check_admin_api(FakeSite(teams=[{"team": "A"}]), _config())
+    assert ok["ok"] is True
+
+    class Broken(FakeSite):
+        def admin_get(self, action):
+            raise RuntimeError("bot_admin_api.php returned non-JSON response")
+
+    bad = at.check_admin_api(Broken(), _config())
+    assert bad["ok"] is False and "non-JSON" in bad["error"]
+
+    off = at.check_admin_api(FakeSite(), _config(admin_api_enabled=False))
+    assert off["enabled"] is False
+
+    assert "WARNING Admin API" in build_report_message({"admin_api": bad})
+    assert "Admin API: OK" in build_report_message({"admin_api": {"enabled": True, "ok": True, "teams": 12}})

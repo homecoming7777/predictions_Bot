@@ -1006,6 +1006,9 @@ def main():
                 result,
             )
 
+            # Health check for bot_admin_api.php (read-only, never raises).
+            result["admin_api"] = admin_tasks.check_admin_api(site, config)
+
             # Auto-add Other Leagues matches to a gameweek that has its
             # 10 Premier League matches and none yet (never raises).
             try:

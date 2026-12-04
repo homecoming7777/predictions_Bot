@@ -81,6 +81,26 @@ def _has_result(match):
     return match.get("home_score") is not None and match.get("away_score") is not None
 
 
+def check_admin_api(site, config):
+    """
+    Read-only health check of website/bot_admin_api.php ("teams").
+    Returns {"enabled", "ok", "teams"?, "error"?}. Never raises.
+    """
+
+    if not config.admin_api_enabled:
+        return {"enabled": False, "ok": False, "error": "BOT_ADMIN_TOKEN not set"}
+
+    try:
+        response = site.admin_get("teams")
+    except Exception as exc:
+        return {"enabled": True, "ok": False, "error": f"{type(exc).__name__}: {str(exc)[:300]}"}
+
+    if not response.get("success"):
+        return {"enabled": True, "ok": False, "error": str(response.get("error") or "unknown error")[:300]}
+
+    return {"enabled": True, "ok": True, "teams": response.get("count")}
+
+
 # =====================================================================
 # 1. Kickoff sync
 # =====================================================================

@@ -28,6 +28,16 @@ def admin_task_lines(result: dict) -> list:
     lines = []
     results_data = result.get("results") or {}
 
+    admin = result.get("admin_api") or {}
+    if admin.get("enabled"):
+        if admin.get("ok"):
+            lines.append(f"Admin API: OK ({admin.get('teams', 0)} Other Leagues teams known)")
+        else:
+            lines.append(
+                "WARNING Admin API (bot_admin_api.php) not working: "
+                f"{admin.get('error')}. Check the uploaded files and BOT_ADMIN_TOKEN."
+            )
+
     given_up = results_data.get("given_up") or []
     if given_up:
         lines.append(
