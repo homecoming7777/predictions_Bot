@@ -260,6 +260,11 @@ def test_reuses_site_spelling_logo_and_competition_label():
     name, pic, known = at.site_name_and_logo({"name": "Juventus FC", "shortName": "Juventus"}, "Seria A", site_teams)
     assert (name, pic, known) == ("Juventus", "/SerieA_Teams/juve.png", True)
 
+    # The site's own upload paths have no leading slash.
+    rel = [{"competition": "LaLiga", "team": "Real Madrid", "pic": "uploads/team_logos/team_e3d7.png"}]
+    _, pic, _ = at.site_name_and_logo({"name": "Real Madrid CF", "shortName": "Real Madrid"}, "LaLiga", rel)
+    assert pic == "/uploads/team_logos/team_e3d7.png"
+
     name, pic, known = at.site_name_and_logo({"name": "FC Barcelona", "shortName": "Barça"}, "LaLiga", site_teams)
     assert (name, pic, known) == ("Barcelone", "/LaLiga_Teams/barca.png", True)
 
@@ -350,3 +355,15 @@ def test_admin_api_health_check():
 
     assert "WARNING Admin API" in build_report_message({"admin_api": bad})
     assert "Admin API: OK" in build_report_message({"admin_api": {"enabled": True, "ok": True, "teams": 12}})
+
+
+def test_safe_logo_matches_what_the_php_accepts():
+    assert at.safe_logo("uploads/team_logos/a_b-1.png") == "/uploads/team_logos/a_b-1.png"
+    assert at.safe_logo("/LaLiga_Teams/x.svg") == "/LaLiga_Teams/x.svg"
+    assert at.safe_logo("https://crests.football-data.org/86.png") == "https://crests.football-data.org/86.png"
+    # Unacceptable values fall back to the crest, else empty.
+    crest = "https://crests.football-data.org/86.png"
+    assert at.safe_logo("LaLiga Teams/Real Madrid.png", crest) == crest
+    assert at.safe_logo("../../etc/passwd", crest) == crest
+    assert at.safe_logo("http://insecure.example/x.png", crest) == crest
+    assert at.safe_logo("", "") == ""
