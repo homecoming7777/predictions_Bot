@@ -7,9 +7,11 @@ Lets the bot do the admin's routine work:
 - **Kickoff sync**: when FPL or football-data.org moves a match (TV picks,
   etc.) before it kicks off, the bot updates `matches.match_date`.
 - **Other Leagues auto-pick**: when a gameweek has its 10 Premier League
-  matches and no other matches yet, the bot adds the biggest Other Leagues
-  matches of that weekend (Champions League, LaLiga, Serie A, Bundesliga,
-  Ligue 1 by default), reusing your team names and logos.
+  matches and no other matches yet, the bot adds 5 Other Leagues matches:
+  3 Champions League matches (including the midweek UCL nights before the
+  next gameweek's deadline) and the 2 biggest league matches of the
+  weekend (LaLiga, Serie A, Bundesliga, Ligue 1), reusing your team names
+  and logos. Weeks without UCL get 5 league matches.
 
 It can only do exactly that: it cannot delete anything or touch results,
 predictions, users, points, ships/chips or the deadlines table. It refuses
@@ -42,5 +44,6 @@ If the file is somewhere else, set the GitHub secret `BOT_ADMIN_API_PATH`
 | `OTHER_LEAGUES_COUNT` | `5` | How many (max 8) |
 | `OTHER_LEAGUES_COMPETITIONS` | `CL,PD,SA,BL1,FL1` | football-data.org codes |
 | `OTHER_LEAGUES_MAX_PER_COMPETITION` | `2` | Max per league |
+| `OTHER_LEAGUES_UCL_COUNT` | `3` | Champions League matches per gameweek (from the gameweek's first match until 24h before the next gameweek's deadline) |
 | `KICKOFF_SYNC` | `true` | Keep kickoff times in sync |
 | `STUCK_MATCH_HOURS` | `24` | Stop blocking the next GW after this |

@@ -25,8 +25,8 @@
 |        Inserts 1-8 non-Premier-League matches into a gameweek that has
 |        its 10 Premier League matches and NO other matches yet. Every
 |        match must kick off between the gameweek's first Premier League
-|        kickoff and 3 days after its last one, so the deadline never
-|        moves earlier.
+|        kickoff and 7 days after its last one (midweek Champions League),
+|        so the deadline never moves earlier.
 |
 | Nothing here can delete rows, touch results, predictions, users,
 | points, ships/chips or deadlines tables.
@@ -41,6 +41,7 @@ const ADMIN_API_TIMEZONE = 'Africa/Casablanca';
 const ADMIN_API_MAX_GAMEWEEK = 38;
 const ADMIN_API_MAX_KICKOFF_MOVE_DAYS = 21;
 const ADMIN_API_MAX_OTHER_MATCHES = 8;
+const ADMIN_API_OTHER_MAX_DAYS_AFTER_PL = 7; // midweek Champions League after the weekend
 
 function admin_respond(array $data, int $status = 200): never
 {
@@ -394,7 +395,7 @@ try {
                 admin_fail('Could not read Premier League kickoff times.', 500);
             }
 
-            $latestAllowed = $lastPl->modify('+3 days');
+            $latestAllowed = $lastPl->modify('+' . ADMIN_API_OTHER_MAX_DAYS_AFTER_PL . ' days');
             $now = admin_now();
             $clean = [];
             $seen = [];

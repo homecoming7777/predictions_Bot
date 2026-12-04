@@ -96,8 +96,10 @@ See `website/README.md` to install `bot_admin_api.php` on the site.
   covers), stops blocking the next gameweek. The email report lists it
   under "ACTION NEEDED" so you can enter the score in myAdmin.
 - **Other Leagues auto-pick** - a gameweek with 10 Premier League matches
-  and no other matches gets the biggest Other Leagues matches of that
-  weekend added automatically (you can still edit them in
+  and no other matches gets 5 Other Leagues matches added automatically:
+  3 Champions League matches (up to 24h before the next gameweek's
+  deadline, so midweek UCL nights count) plus the 2 biggest league
+  matches of the weekend (you can still edit them in
   manage_other_matches.php before the deadline). If you add your own
   matches first, the bot leaves the gameweek alone.
 
