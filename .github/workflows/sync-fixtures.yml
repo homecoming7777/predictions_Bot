@@ -18,6 +18,13 @@ on:
         options:
           - execute
           - preview
+      stuck_hours:
+        description: >-
+          Optional. Stop waiting for matches with no result this many hours
+          after kickoff (0 = skip every started match now). Empty = 24.
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -119,6 +126,9 @@ jobs:
 
           # bot_admin_api.php: kickoff sync + auto Other Leagues
           BOT_ADMIN_TOKEN: ${{ secrets.BOT_ADMIN_TOKEN }}
+
+          # Manual-run override (empty on scheduled/chained runs -> 24h)
+          STUCK_MATCH_HOURS: ${{ inputs.stuck_hours }}
           BOT_ADMIN_API_PATH: ${{ secrets.BOT_ADMIN_API_PATH }}
 
           HEADLESS: "true"
