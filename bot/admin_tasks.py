@@ -47,10 +47,8 @@ DEFAULT_COMPETITION_LABELS = {
     "ELC": "Championship",
 }
 
-PICK_COMPETITION_WEIGHT = {
-    # lower = more attractive. Champions League nights get a boost.
-    "CL": 0.6,
-}
+UCL_DEADLINE_MARGIN_HOURS = 24     # UCL kickoff at least 24h before next deadline
+UCL_MAX_DAYS_AFTER_LAST_PL = 7     # must match bot_admin_api.php
 
 
 def _now():
@@ -385,14 +383,10 @@ def site_name_and_logo(fd_team, label, site_teams):
     return name, safe_logo(crest), False
 
 
-def pick_other_matches(fd_matches, standings, count, max_per_comp, window_start, window_end):
-    """
-    Rank football-data matches inside the window by how big they are
-    (league positions of both teams, normalised by league size) and
-    return the best `count`, at most `max_per_comp` per competition.
-    """
+def _rank(fd_matches, standings, start, end, codes=None):
+    """[(score, when, code, match)] for upcoming matches in [start, end]."""
 
-    scored = []
+    ranked = []
 
     for m in fd_matches or []:
         if str(m.get("status") or "").upper() not in {"SCHEDULED", "TIMED"}:
@@ -400,10 +394,14 @@ def pick_other_matches(fd_matches, standings, count, max_per_comp, window_start,
 
         when = _parse_utc(m.get("utcDate"))
 
-        if when is None or not (window_start <= when <= window_end):
+        if when is None or not (start <= when <= end):
             continue
 
         code = str((m.get("competition") or {}).get("code") or "").upper()
+
+        if codes is not None and code not in codes:
+            continue
+
         table = standings.get(code) or {}
         size = max(len(table), 1)
 
@@ -412,27 +410,82 @@ def pick_other_matches(fd_matches, standings, count, max_per_comp, window_start,
             return table.get(int(tid)) if tid is not None and int(tid) in table else size
 
         score = (pos(m.get("homeTeam")) + pos(m.get("awayTeam"))) / (2 * size)
-        score *= PICK_COMPETITION_WEIGHT.get(code, 1.0)
+        ranked.append((score, when, code, m))
 
-        scored.append((score, when, code, m))
+    ranked.sort(key=lambda item: (item[0], item[1]))
+    return ranked
 
-    scored.sort(key=lambda item: (item[0], item[1]))
 
+def pick_other_matches(
+    fd_matches,
+    standings,
+    count,
+    max_per_comp,
+    window_start,
+    window_end,
+    ucl_count=0,
+    ucl_end=None,
+):
+    """
+    Pick the Other Leagues matches for a gameweek.
+
+    1. Up to `ucl_count` Champions League matches between `window_start`
+       and `ucl_end` (until shortly before the next gameweek's deadline,
+       so midweek UCL nights count), best teams first.
+    2. Fill the rest with the biggest league matches between
+       `window_start` and `window_end`, at most `max_per_comp` per league.
+    3. If leagues can't fill it, more UCL matches are used.
+    """
+
+    ucl_end = ucl_end or window_end
     picked = []
+    used = set()
+
+    ucl = _rank(fd_matches, standings, window_start, ucl_end, codes={"CL"})
+
+    for _, _, _, m in ucl[: max(0, min(ucl_count, count))]:
+        picked.append(m)
+        used.add(id(m))
+
     per_comp = {}
 
-    for score, when, code, m in scored:
-        if per_comp.get(code, 0) >= max_per_comp:
-            continue
-        picked.append(m)
-        per_comp[code] = per_comp.get(code, 0) + 1
+    for _, _, code, m in _rank(fd_matches, standings, window_start, window_end):
         if len(picked) >= count:
             break
+        if code == "CL" or id(m) in used or per_comp.get(code, 0) >= max_per_comp:
+            continue
+        picked.append(m)
+        used.add(id(m))
+        per_comp[code] = per_comp.get(code, 0) + 1
+
+    for _, _, _, m in ucl:
+        if len(picked) >= count:
+            break
+        if id(m) not in used:
+            picked.append(m)
+            used.add(id(m))
 
     return sorted(picked, key=lambda m: m.get("utcDate") or "")
 
 
-def maybe_add_other_matches(site, config, gameweek, fd_client, result, dry):
+def next_gameweek_deadline_utc(gameweek, fpl_bootstrap=None):
+    """FPL deadline of gameweek + 1 (UTC), or None."""
+
+    try:
+        if fpl_bootstrap is None:
+            from .fpl_client import FPLClient
+            fpl_bootstrap = FPLClient().bootstrap()
+
+        for event in fpl_bootstrap.get("events") or []:
+            if int(event.get("id")) == int(gameweek) + 1:
+                return _parse_utc(event.get("deadline_time"))
+    except Exception:
+        return None
+
+    return None
+
+
+def maybe_add_other_matches(site, config, gameweek, fd_client, result, dry, fpl_bootstrap=None):
     report = {"gameweek": gameweek, "added": [], "errors": []}
     result["other_leagues_auto"] = report
 
@@ -483,10 +536,32 @@ def maybe_add_other_matches(site, config, gameweek, fd_client, result, dry):
         return report
 
     codes = [c.strip().upper() for c in config.other_leagues_competitions.split(",") if c.strip()]
+
+    # League matches: around this gameweek's weekend.
     window_end = last_pl + timedelta(days=1)
 
+    # UCL: until the next gameweek's deadline (minus a margin so results
+    # are in and players have time to predict the next gameweek).
+    ucl_count = config.other_leagues_ucl_count if "CL" in codes else 0
+    ucl_end = window_end
+    next_deadline = next_gameweek_deadline_utc(gameweek, fpl_bootstrap)
+
+    if next_deadline is not None:
+        limit = next_deadline - timedelta(hours=UCL_DEADLINE_MARGIN_HOURS)
+        window_end = min(window_end, limit)
+        ucl_end = min(last_pl + timedelta(days=UCL_MAX_DAYS_AFTER_LAST_PL), limit)
+
+    report["window"] = {
+        "from": first_pl.isoformat(),
+        "leagues_until": window_end.isoformat(),
+        "ucl_until": ucl_end.isoformat(),
+        "next_deadline": next_deadline.isoformat() if next_deadline else None,
+    }
+
     try:
-        fd_matches = fd_client.matches(first_pl.date(), window_end.date(), competitions=codes)
+        fd_matches = fd_client.matches(
+            first_pl.date(), max(window_end, ucl_end).date(), competitions=codes
+        )
 
         standings = {}
         for code in codes:
@@ -508,6 +583,8 @@ def maybe_add_other_matches(site, config, gameweek, fd_client, result, dry):
         max(1, config.other_leagues_max_per_competition),
         first_pl,
         window_end,
+        ucl_count=ucl_count,
+        ucl_end=ucl_end,
     )
 
     if not picked:

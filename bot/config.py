@@ -87,6 +87,7 @@ class Config:
     other_leagues_count: int
     other_leagues_competitions: str
     other_leagues_max_per_competition: int
+    other_leagues_ucl_count: int
     stuck_match_hours: float
 
     # ---- email report ----
@@ -267,6 +268,11 @@ def load_config() -> Config:
         other_leagues_max_per_competition=env_int(
             "OTHER_LEAGUES_MAX_PER_COMPETITION",
             2,
+        ),
+
+        other_leagues_ucl_count=env_int(
+            "OTHER_LEAGUES_UCL_COUNT",
+            3,
         ),
 
         stuck_match_hours=env_float(

@@ -105,7 +105,8 @@ def _config(**kw):
         kickoff_sync_enabled=True, admin_api_enabled=True, site_timezone=TZ,
         other_leagues_auto=True, other_leagues_count=5,
         other_leagues_competitions="CL,PD,SA,BL1,FL1",
-        other_leagues_max_per_competition=2, stuck_match_hours=24.0,
+        other_leagues_max_per_competition=2, other_leagues_ucl_count=3,
+        stuck_match_hours=24.0,
     )
     base.update(kw)
     return SimpleNamespace(**base)
@@ -300,7 +301,7 @@ def test_maybe_add_other_matches_posts_payload(monkeypatch):
                 {"PD": {1: 1, 2: 2}})
     result = {}
 
-    at.maybe_add_other_matches(site, _config(), 14, fd, result, dry=False)
+    at.maybe_add_other_matches(site, _config(), 14, fd, result, dry=False, fpl_bootstrap={"events": []})
 
     action, form = site.posts[0]
     rows = json.loads(form["matches"])
@@ -323,7 +324,7 @@ def test_maybe_add_skips_when_gameweek_already_has_other_matches(monkeypatch):
     site = FakeSite(matches=matches)
     result = {}
 
-    at.maybe_add_other_matches(site, _config(), 14, FakeFD([], {}), result, dry=False)
+    at.maybe_add_other_matches(site, _config(), 14, FakeFD([], {}), result, dry=False, fpl_bootstrap={"events": []})
 
     assert site.posts == []
     assert "already has 1 other" in result["other_leagues_auto"]["skipped"]
@@ -334,7 +335,7 @@ def test_maybe_add_skips_when_gameweek_starts_soon(monkeypatch):
     pl = [_site(i, f"PL{i}", f"PLX{i}", NOW + timedelta(minutes=30)) for i in range(10)]
     result = {}
 
-    at.maybe_add_other_matches(FakeSite(matches=pl), _config(), 14, FakeFD([], {}), result, dry=False)
+    at.maybe_add_other_matches(FakeSite(matches=pl), _config(), 14, FakeFD([], {}), result, dry=False, fpl_bootstrap={"events": []})
 
     assert result["other_leagues_auto"]["skipped"] == "gameweek starts too soon"
 
@@ -367,3 +368,80 @@ def test_safe_logo_matches_what_the_php_accepts():
     assert at.safe_logo("../../etc/passwd", crest) == crest
     assert at.safe_logo("http://insecure.example/x.png", crest) == crest
     assert at.safe_logo("", "") == ""
+
+
+# ---------------- Champions League focus ----------------
+
+SAT = datetime(2026, 12, 5, 12, 30, tzinfo=timezone.utc)      # first PL kickoff
+SUN = datetime(2026, 12, 6, 16, 30, tzinfo=timezone.utc)      # last PL kickoff
+TUE = datetime(2026, 12, 8, 20, 0, tzinfo=timezone.utc)       # UCL night
+WED = datetime(2026, 12, 9, 20, 0, tzinfo=timezone.utc)       # UCL night
+NEXT_DEADLINE = datetime(2026, 12, 12, 11, 0, tzinfo=timezone.utc)
+
+UCL_WEEK = [
+    _fd(1, "CL", TUE, "Real Madrid CF", "Manchester City FC", 1, 2),
+    _fd(2, "CL", TUE, "FC Barcelona", "FC Bayern München", 3, 4),
+    _fd(3, "CL", WED, "Arsenal FC", "Paris Saint-Germain FC", 5, 6),
+    _fd(4, "CL", WED, "Club Brugge KV", "FK Qarabağ", 30, 31),
+    _fd(10, "PD", SAT + timedelta(hours=3), "Real Betis", "Sevilla FC", 11, 12),
+    _fd(11, "SA", SUN, "Inter", "AC Milan", 101, 102),
+    _fd(12, "BL1", SAT + timedelta(hours=2), "Bayer 04 Leverkusen", "Borussia Dortmund", 201, 202),
+]
+UCL_STANDINGS = {
+    "CL": {1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 30: 30, 31: 31} | {i: i for i in range(7, 37) if i not in (30, 31)},
+    "PD": {11: 5, 12: 6} | {i: i for i in range(13, 31)},
+    "SA": {101: 1, 102: 2} | {i: i for i in range(103, 121)},
+    "BL1": {201: 3, 202: 4} | {i: i for i in range(203, 221)},
+}
+
+
+def test_three_ucl_matches_from_the_midweek_after_the_gameweek():
+    picked = at.pick_other_matches(
+        UCL_WEEK, UCL_STANDINGS, 5, 2, SAT, SUN + timedelta(days=1),
+        ucl_count=3, ucl_end=NEXT_DEADLINE - timedelta(hours=24),
+    )
+    codes = [m["competition"]["code"] for m in picked]
+
+    assert codes.count("CL") == 3
+    assert {m["id"] for m in picked if m["competition"]["code"] == "CL"} == {1, 2, 3}
+    assert len(picked) == 5
+
+
+def test_no_ucl_week_falls_back_to_five_league_matches():
+    leagues_only = [m for m in UCL_WEEK if m["competition"]["code"] != "CL"]
+    picked = at.pick_other_matches(
+        leagues_only, UCL_STANDINGS, 5, 2, SAT, SUN + timedelta(days=1),
+        ucl_count=3, ucl_end=NEXT_DEADLINE,
+    )
+    assert len(picked) == 3 and all(m["competition"]["code"] != "CL" for m in picked)
+
+
+def test_ucl_after_next_deadline_margin_is_not_picked():
+    picked = at.pick_other_matches(
+        UCL_WEEK, UCL_STANDINGS, 5, 2, SAT, SUN + timedelta(days=1),
+        ucl_count=3, ucl_end=TUE - timedelta(hours=1),   # next GW is midweek
+    )
+    assert all(m["competition"]["code"] != "CL" for m in picked)
+
+
+def test_next_deadline_from_fpl_bootstrap():
+    boot = {"events": [{"id": 14, "deadline_time": "2026-12-05T11:00:00Z"},
+                       {"id": 15, "deadline_time": "2026-12-12T11:00:00Z"}]}
+    assert at.next_gameweek_deadline_utc(14, boot) == NEXT_DEADLINE
+    assert at.next_gameweek_deadline_utc(38, boot) is None
+
+
+def test_maybe_add_uses_ucl_window_until_next_deadline(monkeypatch):
+    now = SAT - timedelta(days=1)
+    monkeypatch.setattr(at, "_now", lambda: now)
+    pl = [_site(i, f"PL{i}", f"PLX{i}", SAT + (SUN - SAT) * i / 9) for i in range(10)]
+    site = FakeSite(matches=pl, responses={"add_other_matches": {"success": True}})
+    boot = {"events": [{"id": 15, "deadline_time": NEXT_DEADLINE.isoformat()}]}
+    result = {}
+
+    at.maybe_add_other_matches(site, _config(), 14, FakeFD(UCL_WEEK, UCL_STANDINGS), result, dry=False, fpl_bootstrap=boot)
+
+    rows = json.loads(site.posts[0][1]["matches"])
+    assert sum(1 for r in rows if r["competition"] == "Champions League") == 3
+    assert len(rows) == 5
+    assert result["other_leagues_auto"]["window"]["ucl_until"].startswith("2026-12-11")
