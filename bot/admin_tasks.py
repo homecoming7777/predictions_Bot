@@ -19,6 +19,7 @@ never stops the bot.
 
 from datetime import datetime, timedelta, timezone
 import json
+import re
 from zoneinfo import ZoneInfo
 
 from . import results as results_mod
@@ -334,6 +335,34 @@ def competition_label(code, site_teams):
     return DEFAULT_COMPETITION_LABELS.get(code, code)
 
 
+_LOCAL_LOGO = re.compile(r"^/[A-Za-z0-9_\-./]+\.(png|jpe?g|svg|webp|gif)$", re.I)
+_HTTPS_LOGO = re.compile(r"^https://[A-Za-z0-9.\-]+/[^\s\"'<>]+$", re.I)
+
+
+def safe_logo(pic, fallback=""):
+    """
+    A logo value bot_admin_api.php accepts.
+
+    The site stores uploaded logos as "uploads/team_logos/x.png" and
+    DELETES that file when a match using it is deleted. The bot reuses
+    logos across matches, so it writes "/uploads/team_logos/x.png": the
+    same image on the site, but never treated as deletable, so deleting
+    one bot-added match can't break other matches' logos.
+    """
+
+    pic = (pic or "").strip()
+
+    if pic and ".." not in pic and len(pic) <= 255:
+        if _HTTPS_LOGO.match(pic):
+            return pic
+        local = pic if pic.startswith("/") else "/" + pic
+        if _LOCAL_LOGO.match(local):
+            return local
+
+    fallback = (fallback or "").strip()
+    return fallback if _HTTPS_LOGO.match(fallback) else ""
+
+
 def site_name_and_logo(fd_team, label, site_teams):
     """Existing site spelling + logo for a football-data team, if any."""
 
@@ -346,12 +375,14 @@ def site_name_and_logo(fd_team, label, site_teams):
     rows = _site_team_lookup(site_teams)
     same_comp = [r for r in rows if _norm(r[0]) == _norm(label)]
 
+    crest = (fd_team or {}).get("crest") or ""
+
     for _, team, pic in same_comp + [r for r in rows if r not in same_comp]:
         if names_match(team, espn_like):
-            return team, pic, True
+            return team, safe_logo(pic, crest), True
 
     name = (fd_team or {}).get("shortName") or (fd_team or {}).get("name") or "?"
-    return name, (fd_team or {}).get("crest") or "", False
+    return name, safe_logo(crest), False
 
 
 def pick_other_matches(fd_matches, standings, count, max_per_comp, window_start, window_end):
