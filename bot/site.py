@@ -8,6 +8,24 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import sync_playwright
 
 
+def _loads_lenient(text):
+    """
+    json.loads that tolerates stray text the website prints before the JSON
+    (e.g. a "?>" or a PHP notice from an included file). Raises
+    json.JSONDecodeError when no JSON object can be found.
+    """
+
+    text = (text or "").strip()
+
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        start = text.find("{")
+        if start <= 0:
+            raise
+        return json.JSONDecoder().raw_decode(text[start:])[0]
+
+
 class Site:
 
     def __init__(self, c):
@@ -271,7 +289,7 @@ class Site:
             body = self._body_text()
 
         try:
-            data = json.loads(body.strip())
+            data = _loads_lenient(body)
         except json.JSONDecodeError as exc:
             raise RuntimeError(
                 "Website API returned non-JSON response: "
@@ -323,7 +341,7 @@ class Site:
             text = response.text().strip()
 
         try:
-            data = json.loads(text)
+            data = _loads_lenient(text)
         except json.JSONDecodeError as exc:
             raise RuntimeError(
                 "Website API returned non-JSON response: "
@@ -350,7 +368,7 @@ class Site:
 
     def _parse_admin_json(self, text):
         try:
-            data = json.loads(text.strip())
+            data = _loads_lenient(text)
         except json.JSONDecodeError as exc:
             raise RuntimeError(
                 "bot_admin_api.php returned non-JSON response "
@@ -422,7 +440,7 @@ class Site:
             text = response.text().strip()
 
         try:
-            data = json.loads(text)
+            data = _loads_lenient(text)
         except json.JSONDecodeError as exc:
             raise RuntimeError(
                 "Website import API returned non-JSON response: "
