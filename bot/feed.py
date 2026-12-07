@@ -83,16 +83,16 @@ def build_feed(matches, gameweek, site_tz, deadline=None, now=None):
 
 
 def write_upcoming_feed(site, config, gameweek, result, path=FEED_PATH):
-    """Read the gameweek's matches from the site and save the feed."""
+    """Read the gameweek's matches from the site, save and return the feed."""
 
     if gameweek is None:
-        return
+        return None
 
     try:
         response = site.api("matches", gameweek)
         matches = response.get("matches", []) or []
         if not matches:
-            return
+            return None
 
         feed = build_feed(
             matches,
@@ -112,5 +112,7 @@ def write_upcoming_feed(site, config, gameweek, result, path=FEED_PATH):
             "matches": feed["match_count"],
             "started": feed["started"],
         }
+        return feed
     except Exception as exc:
         result["upcoming_feed"] = {"error": f"{type(exc).__name__}: {exc}"}
+        return None

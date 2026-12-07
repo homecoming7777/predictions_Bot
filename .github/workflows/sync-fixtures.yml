@@ -127,6 +127,12 @@ jobs:
 
           FOOTBALL_DATA_API_TOKEN: ${{ secrets.FOOTBALL_DATA_API_TOKEN }}
 
+          # WhatsApp group announcement of each new gameweek (Green API)
+          GREEN_API_ID_INSTANCE: ${{ secrets.GREEN_API_ID_INSTANCE }}
+          GREEN_API_TOKEN_INSTANCE: ${{ secrets.GREEN_API_TOKEN_INSTANCE }}
+          GREEN_API_URL: ${{ secrets.GREEN_API_URL }}
+          WHATSAPP_GROUP_ID: ${{ secrets.WHATSAPP_GROUP_ID }}
+
           # bot_admin_api.php: kickoff sync + auto Other Leagues
           BOT_ADMIN_TOKEN: ${{ secrets.BOT_ADMIN_TOKEN }}
 

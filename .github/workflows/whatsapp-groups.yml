@@ -1,0 +1,38 @@
+name: List WhatsApp groups
+
+# Run once from Actions -> "List WhatsApp groups" -> Run workflow, then
+# copy your group's id (ends with @g.us) from the log into the
+# WHATSAPP_GROUP_ID secret.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install "requests>=2.32,<3"
+      - name: List groups
+        env:
+          GREEN_API_ID_INSTANCE: ${{ secrets.GREEN_API_ID_INSTANCE }}
+          GREEN_API_TOKEN_INSTANCE: ${{ secrets.GREEN_API_TOKEN_INSTANCE }}
+          GREEN_API_URL: ${{ secrets.GREEN_API_URL }}
+        run: |
+          python - <<'PY'
+          from bot import whatsapp
+          s = whatsapp.settings()
+          if not s["id"] or not s["token"]:
+              raise SystemExit("Add GREEN_API_ID_INSTANCE and GREEN_API_TOKEN_INSTANCE secrets first.")
+          groups = whatsapp.list_groups(s)
+          if not groups:
+              print("No groups found. Is the phone linked (QR code) in console.green-api.com?")
+          for name, gid in groups:
+              print(f"{name}  ->  {gid}")
+          PY
