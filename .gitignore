@@ -8,3 +8,4 @@ logs/*
 !logs/.gitkeep
 state/
 website/bot_secret.php
+feed/

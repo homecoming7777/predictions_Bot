@@ -24,6 +24,7 @@ from .football_data_results import (
     find_result_for_match as find_football_data_result_for_match,
 )
 from . import admin_tasks
+from . import feed as feed_mod
 from .notify import send_email_report
 from .monitor import run_monitor
 
@@ -1025,6 +1026,10 @@ def main():
                     "errors": [f"{type(exc).__name__}: {exc}"]
                 }
 
+            # Publish this gameweek's matches for the prediction
+            # suggestions feed (never raises).
+            feed_mod.write_upcoming_feed(site, config, latest, result)
+
             gameweek_complete = (
                 check_and_apply_results(
                     site,
@@ -1146,6 +1151,8 @@ def main():
             )
 
             if exists.get("exists"):
+
+                feed_mod.write_upcoming_feed(site, config, target, result)
 
                 result.update(
                     {
@@ -1327,6 +1334,8 @@ def main():
                 result["other_leagues_auto"] = {
                     "errors": [f"{type(exc).__name__}: {exc}"]
                 }
+
+            feed_mod.write_upcoming_feed(site, config, target, result)
 
             gap_hours, allow_personal = compute_report_gap(
                 site,
