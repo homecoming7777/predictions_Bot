@@ -155,3 +155,20 @@ no user data) to `feed/upcoming.json` and publishes it to the
 gameweek or its set of matches changes. A scheduled Claude task reads
 this branch and sends prediction suggestions as a phone notification;
 it never logs in to the site or predicts on any account.
+
+## WhatsApp group announcement
+
+When a new gameweek is imported, the bot posts one message in the
+players' WhatsApp group (gameweek, deadline, matches, site link) through
+Green API (https://green-api.com, free Developer plan):
+
+1. Create an instance at console.green-api.com and scan its QR code with
+   the WhatsApp of a number that is in the group.
+2. Add repository secrets `GREEN_API_ID_INSTANCE`,
+   `GREEN_API_TOKEN_INSTANCE` and `GREEN_API_URL` (the apiUrl shown on
+   the instance).
+3. Actions -> **List WhatsApp groups** -> Run workflow, and copy your
+   group's id (ends with `@g.us`) into the secret `WHATSAPP_GROUP_ID`.
+
+Set `WHATSAPP_ANNOUNCE_ENABLED=false` to turn it off. A failed send never
+affects the import; it is listed in the email report.

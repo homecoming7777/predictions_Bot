@@ -25,6 +25,7 @@ from .football_data_results import (
 )
 from . import admin_tasks
 from . import feed as feed_mod
+from . import whatsapp
 from .notify import send_email_report
 from .monitor import run_monitor
 
@@ -1335,7 +1336,10 @@ def main():
                     "errors": [f"{type(exc).__name__}: {exc}"]
                 }
 
-            feed_mod.write_upcoming_feed(site, config, target, result)
+            new_feed = feed_mod.write_upcoming_feed(site, config, target, result)
+
+            # Tell the players' WhatsApp group (never raises).
+            whatsapp.announce_new_gameweek(site, config, new_feed, result, dry)
 
             gap_hours, allow_personal = compute_report_gap(
                 site,

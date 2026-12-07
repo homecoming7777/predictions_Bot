@@ -28,6 +28,19 @@ def admin_task_lines(result: dict) -> list:
     lines = []
     results_data = result.get("results") or {}
 
+    wa = result.get("whatsapp") or {}
+    if wa.get("status") == "sent":
+        lines.append("WhatsApp group: new gameweek announced.")
+    elif wa.get("status") == "WHATSAPP_GROUP_ID missing":
+        lines.append(
+            "WhatsApp group NOT announced: add the secret WHATSAPP_GROUP_ID. "
+            "Your groups (name -> id):"
+        )
+        for g in (wa.get("groups") or [])[:30]:
+            lines.append(f"  - {g.get('name')} -> {g.get('id')}")
+    elif wa.get("status") == "error":
+        lines.append(f"WARNING WhatsApp announcement failed: {wa.get('error')}")
+
     admin = result.get("admin_api") or {}
     if admin.get("enabled"):
         if admin.get("ok"):
