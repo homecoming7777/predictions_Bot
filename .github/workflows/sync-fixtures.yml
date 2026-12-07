@@ -66,6 +66,9 @@ jobs:
     needs: gate
     if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      # write: publish feed/upcoming.json to the predictions-feed branch
+      contents: write
     concurrency:
       group: fpl-fixture-sync
       cancel-in-progress: false
@@ -143,6 +146,38 @@ jobs:
           else
             python -m bot.main
           fi
+
+      # Publishes the website's upcoming gameweek matches (teams,
+      # competition, kickoff, deadline - no user data) to the
+      # predictions-feed branch, read by the prediction-suggestions task.
+      - name: Publish upcoming gameweek feed
+        if: always() && hashFiles('feed/upcoming.json') != ''
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          FEED_DIR="$RUNNER_TEMP/predictions-feed"
+          rm -rf "$FEED_DIR" && mkdir -p "$FEED_DIR" && cd "$FEED_DIR"
+          git init -q
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
+          if git fetch -q --depth 1 origin predictions-feed; then
+            git checkout -q -B predictions-feed FETCH_HEAD
+          else
+            git checkout -q --orphan predictions-feed
+          fi
+          python3 "$GITHUB_WORKSPACE/bot/publish_feed.py" \
+            "$GITHUB_WORKSPACE/feed/upcoming.json" upcoming.json upcoming.json.new
+          mv upcoming.json.new upcoming.json
+          git add upcoming.json
+          if git diff --cached --quiet; then
+            echo "Feed unchanged."
+            exit 0
+          fi
+          git -c user.name="predictions-bot" -c user.email="predictions-bot@users.noreply.github.com" \
+            commit -q -m "Update upcoming gameweek feed"
+          git push -q origin predictions-feed
+          echo "Feed published."
 
       - name: Save match schedule for the gate
         if: always() && hashFiles('state/match_schedule.json') != ''

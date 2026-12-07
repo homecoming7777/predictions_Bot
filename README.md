@@ -145,3 +145,13 @@ otherwise the match is blocked for safety (same as FPL vs Sportmonks).
 - GW39 is impossible; GW38 is the season limit.
 - A fixture count other than 10 is a safety stop.
 - Post-import verification must pass.
+
+## Upcoming gameweek feed (prediction suggestions)
+
+Every run saves the matches of the website's upcoming gameweek
+(Premier League + Other Leagues: teams, competition, kickoff, deadline -
+no user data) to `feed/upcoming.json` and publishes it to the
+`predictions-feed` branch. `matches_changed_at` only changes when the
+gameweek or its set of matches changes. A scheduled Claude task reads
+this branch and sends prediction suggestions as a phone notification;
+it never logs in to the site or predicts on any account.
