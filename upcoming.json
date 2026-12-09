@@ -3,7 +3,7 @@
   "site_timezone": "Africa/Casablanca",
   "deadline_site_time": "2026-12-12 15:00:00",
   "first_kickoff_utc": "2026-12-12T15:00:00+00:00",
-  "match_count": 15,
+  "match_count": 10,
   "premier_league_count": 10,
   "started": false,
   "matches": [
@@ -44,24 +44,6 @@
       "has_result": false
     },
     {
-      "match_id": 285,
-      "home_team": "Como",
-      "away_team": "Bologna",
-      "competition": "Seria A",
-      "kickoff_site_time": "2026-12-12 19:45:00",
-      "kickoff_utc": "2026-12-12T19:45:00+00:00",
-      "has_result": false
-    },
-    {
-      "match_id": 286,
-      "home_team": "Lazio",
-      "away_team": "Roma",
-      "competition": "Seria A",
-      "kickoff_site_time": "2026-12-13 11:30:00",
-      "kickoff_utc": "2026-12-13T11:30:00+00:00",
-      "has_result": false
-    },
-    {
       "match_id": 279,
       "home_team": "Arsenal",
       "away_team": "Bournemouth",
@@ -98,39 +80,12 @@
       "has_result": false
     },
     {
-      "match_id": 287,
-      "home_team": "Bremen",
-      "away_team": "Leverkusen",
-      "competition": "Bundesliga",
-      "kickoff_site_time": "2026-12-13 18:30:00",
-      "kickoff_utc": "2026-12-13T18:30:00+00:00",
-      "has_result": false
-    },
-    {
       "match_id": 283,
       "home_team": "Crystal Palace",
       "away_team": "Man Utd",
       "competition": "Premier League",
       "kickoff_site_time": "2026-12-13 19:00:00",
       "kickoff_utc": "2026-12-13T19:00:00+00:00",
-      "has_result": false
-    },
-    {
-      "match_id": 288,
-      "home_team": "Lyon",
-      "away_team": "Marseille",
-      "competition": "Ligue 1",
-      "kickoff_site_time": "2026-12-13 19:45:00",
-      "kickoff_utc": "2026-12-13T19:45:00+00:00",
-      "has_result": false
-    },
-    {
-      "match_id": 289,
-      "home_team": "Real Madrid",
-      "away_team": "Osasuna",
-      "competition": "LaLiga",
-      "kickoff_site_time": "2026-12-13 20:00:00",
-      "kickoff_utc": "2026-12-13T20:00:00+00:00",
       "has_result": false
     },
     {
@@ -143,5 +98,5 @@
       "has_result": false
     }
   ],
-  "matches_changed_at": "2026-12-09T22:43:40+00:00"
+  "matches_changed_at": "2026-12-09T23:22:06+00:00"
 }
