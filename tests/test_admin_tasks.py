@@ -474,3 +474,106 @@ def test_maybe_add_uses_ucl_window_until_next_deadline(monkeypatch):
     assert sum(1 for r in rows if r["competition"] == "Champions League") == 3
     assert len(rows) == 5
     assert result["other_leagues_auto"]["window"]["ucl_until"].startswith("2026-12-11")
+
+
+# ---------------------------------------------------------------------
+# "choose" mode: ~15 suggestions by email, the admin picks 5.
+# ---------------------------------------------------------------------
+
+def _choose_setup(monkeypatch, tmp_path, now_offset_days=2):
+    monkeypatch.setattr(at, "_now", lambda: NOW)
+    monkeypatch.setattr(at, "SUGGESTIONS_PATH", tmp_path / "other_suggestions.json")
+    sent = []
+    monkeypatch.setattr(at, "_send_email", lambda cfg, subj, body: sent.append((subj, body)) or (True, "me"))
+    first = NOW + timedelta(days=now_offset_days)
+    pl = [_site(i, f"PL{i}", f"PLX{i}", first + timedelta(hours=i)) for i in range(10)]
+    fd_list = [
+        _fd(i, code, first + timedelta(hours=3 + i), f"Home{i} FC", f"Away{i} FC", 100 + 2 * i, 101 + 2 * i)
+        for i, code in enumerate(["PD"] * 5 + ["SA"] * 5 + ["BL1"] * 5 + ["FL1"] * 5, start=1)
+    ]
+    standings = {c: {i: i for i in range(100, 150)} for c in ("PD", "SA", "BL1", "FL1")}
+    return sent, pl, FakeFD(fd_list, standings)
+
+
+def test_choose_mode_emails_suggestions_and_adds_nothing(monkeypatch, tmp_path):
+    sent, pl, fd = _choose_setup(monkeypatch, tmp_path)
+    site = FakeSite(matches=pl)
+    result = {}
+
+    at.maybe_add_other_matches(site, _config(other_leagues_mode="choose"), 15, fd, result, dry=False,
+                               fpl_bootstrap={"events": []})
+
+    report = result["other_leagues_auto"]
+    assert site.posts == []
+    assert len(report["suggested"]) == at.SUGGESTION_COUNT
+    assert [r["n"] for r in report["suggested"]] == list(range(1, 16))
+    assert len(sent) == 1 and "GW15" in sent[0][0] and "2,5,7,11,14" in sent[0][1]
+    assert at.load_suggestions()["gameweek"] == 15
+
+    # Next run: list stored, no choice yet, not late -> just waits, no new email.
+    result = {}
+    at.maybe_add_other_matches(site, _config(other_leagues_mode="choose"), 15, fd, result, dry=False,
+                               fpl_bootstrap={"events": []})
+    assert result["other_leagues_auto"]["waiting_for_choice"]["suggestions"] == 15
+    assert site.posts == [] and len(sent) == 1
+
+
+def test_choose_mode_adds_the_admins_picks(monkeypatch, tmp_path):
+    sent, pl, fd = _choose_setup(monkeypatch, tmp_path)
+    site = FakeSite(matches=pl, responses={"add_other_matches": {"success": True}})
+    at.maybe_add_other_matches(site, _config(other_leagues_mode="choose"), 15, fd, {}, dry=False,
+                               fpl_bootstrap={"events": []})
+    stored = at.load_suggestions()["rows"]
+
+    result = {}
+    at.maybe_add_other_matches(site, _config(other_leagues_mode="choose", other_leagues_picks="2, 5,7 11,14"),
+                               15, fd, result, dry=False, fpl_bootstrap={"events": []})
+
+    rows = json.loads(site.posts[0][1]["matches"])
+    want = {(stored[n - 1]["home_team"], stored[n - 1]["away_team"]) for n in (2, 5, 7, 11, 14)}
+    assert {(r["home_team"], r["away_team"]) for r in rows} == want
+    assert all("n" not in r and "new_team_names" not in r for r in rows)
+    assert result["other_leagues_auto"]["source"].startswith("your choice")
+
+
+def test_choose_mode_rejects_bad_picks(monkeypatch, tmp_path):
+    sent, pl, fd = _choose_setup(monkeypatch, tmp_path)
+    site = FakeSite(matches=pl)
+    at.maybe_add_other_matches(site, _config(other_leagues_mode="choose"), 15, fd, {}, dry=False,
+                               fpl_bootstrap={"events": []})
+
+    for bad in ("2,2,3", "1,99", "abc"):
+        result = {}
+        at.maybe_add_other_matches(site, _config(other_leagues_mode="choose", other_leagues_picks=bad),
+                                   15, fd, result, dry=False, fpl_bootstrap={"events": []})
+        assert site.posts == []
+        assert "was not used" in result["other_leagues_auto"]["errors"][0]
+
+
+def test_choose_mode_adds_top_five_when_no_choice_in_time(monkeypatch, tmp_path):
+    sent, pl, fd = _choose_setup(monkeypatch, tmp_path, now_offset_days=2)
+    site = FakeSite(matches=pl, responses={"add_other_matches": {"success": True}})
+    at.maybe_add_other_matches(site, _config(other_leagues_mode="choose"), 15, fd, {}, dry=False,
+                               fpl_bootstrap={"events": []})
+    assert site.posts == []
+
+    # 25h before the first PL kickoff: past the choice limit.
+    later = NOW + timedelta(days=2) - timedelta(hours=25)
+    monkeypatch.setattr(at, "_now", lambda: later)
+    result = {}
+    at.maybe_add_other_matches(site, _config(other_leagues_mode="choose"), 15, fd, result, dry=False,
+                               fpl_bootstrap={"events": []})
+
+    assert len(json.loads(site.posts[0][1]["matches"])) == 5
+    assert result["other_leagues_auto"]["source"].startswith("automatic")
+
+
+def test_choose_mode_ignores_suggestions_of_another_gameweek(monkeypatch, tmp_path):
+    sent, pl, fd = _choose_setup(monkeypatch, tmp_path)
+    at.save_suggestions({"gameweek": 14, "rows": [{"n": 1, "home_team": "A", "away_team": "B"}]})
+    site = FakeSite(matches=pl)
+    result = {}
+    at.maybe_add_other_matches(site, _config(other_leagues_mode="choose", other_leagues_picks="1"),
+                               15, fd, result, dry=False, fpl_bootstrap={"events": []})
+    assert site.posts == []
+    assert "no suggestion list for GW15" in result["other_leagues_auto"]["errors"][0]

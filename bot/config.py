@@ -88,6 +88,8 @@ class Config:
     other_leagues_competitions: str
     other_leagues_max_per_competition: int
     other_leagues_ucl_count: int
+    other_leagues_mode: str
+    other_leagues_picks: str
     stuck_match_hours: float
 
     # ---- email report ----
@@ -274,6 +276,18 @@ def load_config() -> Config:
             "OTHER_LEAGUES_UCL_COUNT",
             3,
         ),
+
+        # "choose": email ~15 suggestions, the admin picks 5 with a manual
+        # run (OTHER_LEAGUES_PICKS, e.g. "2,5,7,11,14"). "auto": add top 5.
+        other_leagues_mode=(
+            os.getenv("OTHER_LEAGUES_MODE")
+            or "choose"
+        ).strip().lower(),
+
+        other_leagues_picks=(
+            os.getenv("OTHER_LEAGUES_PICKS")
+            or ""
+        ).strip(),
 
         stuck_match_hours=env_float(
             "STUCK_MATCH_HOURS",

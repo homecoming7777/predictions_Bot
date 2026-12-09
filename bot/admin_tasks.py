@@ -19,6 +19,8 @@ never stops the bot.
 
 from datetime import datetime, timedelta, timezone
 import json
+import os
+from pathlib import Path
 import re
 from zoneinfo import ZoneInfo
 
@@ -49,6 +51,15 @@ DEFAULT_COMPETITION_LABELS = {
 
 UCL_DEADLINE_MARGIN_HOURS = 24     # UCL kickoff at least 24h before next deadline
 UCL_MAX_DAYS_AFTER_LAST_PL = 7     # must match bot_admin_api.php
+
+# "choose" mode: the admin gets ~15 suggestions by email and picks 5 with
+# a manual workflow run (input "other_matches", e.g. "2,5,7,11,14").
+SUGGESTIONS_PATH = Path("state") / "other_suggestions.json"
+SUGGESTION_COUNT = 15
+SUGGESTION_MAX_PER_COMP = 4
+SUGGESTION_UCL_COUNT = 5
+CHOICE_FALLBACK_HOURS = 26         # no choice by first PL kickoff - 26h
+                                   # (~24h before the deadline) -> auto top 5
 
 
 def _now():
@@ -494,6 +505,114 @@ def next_gameweek_deadline_utc(gameweek, fpl_bootstrap=None):
     return None
 
 
+def load_suggestions(path=None):
+    """The stored suggestion list ({gameweek, rows, ...}) or None."""
+
+    try:
+        with open(path or SUGGESTIONS_PATH, encoding="utf-8") as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) and data.get("rows") else None
+    except (OSError, ValueError):
+        return None
+
+
+def save_suggestions(data, path=None):
+    target = Path(path or SUGGESTIONS_PATH)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def rows_from_picks(picks_raw, rows):
+    """("2, 5 7", rows) -> (chosen rows, None) or ([], problem)."""
+
+    numbers = re.findall(r"\d+", picks_raw or "")
+
+    if not numbers:
+        return [], "no match numbers found (example: 2,5,7,11,14)"
+
+    picks = [int(n) for n in numbers]
+
+    if len(set(picks)) != len(picks):
+        return [], "a number appears twice"
+
+    if len(picks) > 8:
+        return [], "choose at most 8 matches"
+
+    bad = [n for n in picks if not 1 <= n <= len(rows)]
+    if bad:
+        return [], f"number(s) {', '.join(map(str, bad))} not in the list (1-{len(rows)})"
+
+    chosen = [dict(rows[n - 1]) for n in picks]
+    for r in chosen:
+        r.pop("n", None)
+
+    return sorted(chosen, key=lambda r: r.get("match_date") or ""), None
+
+
+def _workflow_url():
+    repo = os.getenv("GITHUB_REPOSITORY") or "homecoming7777/predictions_Bot"
+    server = os.getenv("GITHUB_SERVER_URL") or "https://github.com"
+    return f"{server}/{repo}/actions/workflows/sync-fixtures.yml"
+
+
+def suggestions_email_body(gameweek, rows, choose_by, count):
+    lines = [
+        f"Suggested Other Leagues matches for GW{gameweek}.",
+        f"Choose {count} of them.",
+        "",
+    ]
+    for r in rows:
+        lines.append(
+            f"{r['n']:>2}. {r['home_team']} vs {r['away_team']}  "
+            f"({r['competition']}, {r['match_date']})"
+        )
+    lines += [
+        "",
+        "How to approve your choice:",
+        f"  1. Open {_workflow_url()}",
+        '  2. Tap "Run workflow".',
+        '  3. In "Other Leagues matches", type your numbers, e.g. 2,5,7,11,14',
+        '  4. Tap "Run workflow". The bot adds them to the website in a few minutes.',
+        "",
+        f"If you don't choose by {choose_by}, the bot adds its own top {count}.",
+    ]
+    return "\n".join(lines)
+
+
+def _send_email(config, subject, body):
+    try:
+        from .notify import send_simple_email
+        return send_simple_email(config, subject, body)
+    except Exception as exc:
+        return False, f"{type(exc).__name__}: {exc}"
+
+
+def _post_rows(site, gameweek, rows, report, dry):
+    report["picked"] = rows
+
+    if dry:
+        report["preview"] = True
+        return report
+
+    payload = [{k: v for k, v in r.items() if k not in ("new_team_names", "n")} for r in rows]
+
+    try:
+        response = site.admin_post(
+            "add_other_matches",
+            {"gameweek": str(gameweek), "matches": json.dumps(payload, ensure_ascii=False)},
+        )
+    except Exception as exc:
+        report["errors"].append(f"add_other_matches: {exc}")
+        return report
+
+    if response.get("success"):
+        report["added"] = rows
+    else:
+        report["errors"].append(response.get("error") or "add_other_matches failed")
+
+    return report
+
+
 def maybe_add_other_matches(site, config, gameweek, fd_client, result, dry, fpl_bootstrap=None):
     report = {"gameweek": gameweek, "added": [], "errors": []}
     result["other_leagues_auto"] = report
@@ -529,6 +648,11 @@ def maybe_add_other_matches(site, config, gameweek, fd_client, result, dry, fpl_
 
     if others:
         report["skipped"] = f"GW{gameweek} already has {len(others)} other matches"
+        if str(getattr(config, "other_leagues_picks", "") or "").strip():
+            report["errors"].append(
+                f"Your choice was not used: GW{gameweek} already has "
+                f"{len(others)} Other Leagues matches (change them in manage_other_matches.php)."
+            )
         return report
 
     pl_kickoffs = [k for k in (site_kickoff_utc(m, config.site_timezone) for m in pl) if k]
@@ -543,6 +667,39 @@ def maybe_add_other_matches(site, config, gameweek, fd_client, result, dry, fpl_
     if first_pl <= now + timedelta(hours=PICK_MIN_LEAD_HOURS):
         report["skipped"] = "gameweek starts too soon"
         return report
+
+    choose_mode = str(getattr(config, "other_leagues_mode", "auto") or "auto").lower() == "choose"
+    fallback_at = first_pl - timedelta(hours=CHOICE_FALLBACK_HOURS)
+    fallback_due = now >= fallback_at
+
+    if choose_mode:
+        report["mode"] = "choose"
+        stored = load_suggestions()
+        if stored is not None and str(stored.get("gameweek")) != str(gameweek):
+            stored = None
+
+        picks_raw = str(getattr(config, "other_leagues_picks", "") or "").strip()
+
+        if picks_raw:
+            # Manual run with the admin's choice.
+            if stored is None:
+                report["errors"].append(
+                    f"Your choice '{picks_raw}' was not used: there is no suggestion list for GW{gameweek}."
+                )
+                return report
+            rows, problem = rows_from_picks(picks_raw, stored.get("rows") or [])
+            if problem:
+                report["errors"].append(f"Your choice '{picks_raw}' was not used: {problem}")
+                return report
+            report["source"] = f"your choice ({picks_raw})"
+            return _post_rows(site, gameweek, rows, report, dry)
+
+        if stored is not None and not fallback_due:
+            report["waiting_for_choice"] = {
+                "suggestions": len(stored.get("rows") or []),
+                "choose_by": to_site_local(fallback_at, config.site_timezone),
+            }
+            return report
 
     codes = [c.strip().upper() for c in config.other_leagues_competitions.split(",") if c.strip()]
 
@@ -609,6 +766,78 @@ def maybe_add_other_matches(site, config, gameweek, fd_client, result, dry, fpl_
             return True
         return False
 
+    def build_rows(matches_):
+        rows_ = []
+        for m in matches_:
+            label = competition_label(code_of(m), site_teams)
+            home, home_pic, home_known = site_name_and_logo(m.get("homeTeam"), label, site_teams)
+            away, away_pic, away_known = site_name_and_logo(m.get("awayTeam"), label, site_teams)
+            rows_.append(
+                {
+                    "competition": label,
+                    "home_team": home,
+                    "home_team_pic": home_pic,
+                    "away_team": away,
+                    "away_team_pic": away_pic,
+                    "match_date": to_site_local(_parse_utc(m.get("utcDate")), config.site_timezone),
+                    "new_team_names": [
+                        n for n, known in ((home, home_known), (away, away_known)) if not known
+                    ],
+                }
+            )
+        return rows_
+
+    def finish():
+        if skipped_same_team:
+            report["replaced_same_team"] = sorted(set(skipped_same_team))
+
+    if choose_mode and not fallback_due:
+        # First time for this gameweek: send the admin ~15 suggestions.
+        suggested = pick_other_matches(
+            fd_matches,
+            standings,
+            SUGGESTION_COUNT,
+            SUGGESTION_MAX_PER_COMP,
+            first_pl,
+            window_end,
+            ucl_count=SUGGESTION_UCL_COUNT if ucl_count else 0,
+            ucl_end=ucl_end,
+            skip=same_team,
+        )
+        finish()
+
+        if not suggested:
+            report["skipped"] = "no suitable matches found"
+            return report
+
+        rows = build_rows(suggested)
+        for i, r in enumerate(rows, 1):
+            r["n"] = i
+
+        report["suggested"] = rows
+        report["choose_by"] = to_site_local(fallback_at, config.site_timezone)
+
+        if dry:
+            report["preview"] = True
+            return report
+
+        save_suggestions(
+            {
+                "gameweek": int(gameweek),
+                "created_at": now.isoformat(),
+                "fallback_at": fallback_at.isoformat(),
+                "rows": rows,
+            }
+        )
+
+        sent, detail = _send_email(
+            config,
+            f"GW{gameweek}: choose {config.other_leagues_count} Other Leagues matches",
+            suggestions_email_body(gameweek, rows, report["choose_by"], config.other_leagues_count),
+        )
+        report["suggestions_email"] = {"sent": sent, "detail": detail}
+        return report
+
     picked = pick_other_matches(
         fd_matches,
         standings,
@@ -620,56 +849,13 @@ def maybe_add_other_matches(site, config, gameweek, fd_client, result, dry, fpl_
         ucl_end=ucl_end,
         skip=same_team,
     )
-
-    if skipped_same_team:
-        report["replaced_same_team"] = sorted(set(skipped_same_team))
+    finish()
 
     if not picked:
         report["skipped"] = "no suitable matches found"
         return report
 
-    rows = []
+    if choose_mode:
+        report["source"] = "automatic: no choice received in time"
 
-    for m in picked:
-        code = str((m.get("competition") or {}).get("code") or "").upper()
-        label = competition_label(code, site_teams)
-        home, home_pic, home_known = site_name_and_logo(m.get("homeTeam"), label, site_teams)
-        away, away_pic, away_known = site_name_and_logo(m.get("awayTeam"), label, site_teams)
-
-        rows.append(
-            {
-                "competition": label,
-                "home_team": home,
-                "home_team_pic": home_pic,
-                "away_team": away,
-                "away_team_pic": away_pic,
-                "match_date": to_site_local(_parse_utc(m.get("utcDate")), config.site_timezone),
-                "new_team_names": [
-                    n for n, known in ((home, home_known), (away, away_known)) if not known
-                ],
-            }
-        )
-
-    report["picked"] = rows
-
-    if dry:
-        report["preview"] = True
-        return report
-
-    payload = [{k: v for k, v in r.items() if k != "new_team_names"} for r in rows]
-
-    try:
-        response = site.admin_post(
-            "add_other_matches",
-            {"gameweek": str(gameweek), "matches": json.dumps(payload, ensure_ascii=False)},
-        )
-    except Exception as exc:
-        report["errors"].append(f"add_other_matches: {exc}")
-        return report
-
-    if response.get("success"):
-        report["added"] = rows
-    else:
-        report["errors"].append(response.get("error") or "add_other_matches failed")
-
-    return report
+    return _post_rows(site, gameweek, build_rows(picked), report, dry)
