@@ -425,6 +425,7 @@ def pick_other_matches(
     window_end,
     ucl_count=0,
     ucl_end=None,
+    skip=None,
 ):
     """
     Pick the Other Leagues matches for a gameweek.
@@ -435,6 +436,9 @@ def pick_other_matches(
     2. Fill the rest with the biggest league matches between
        `window_start` and `window_end`, at most `max_per_comp` per league.
     3. If leagues can't fill it, more UCL matches are used.
+
+    Matches for which `skip(match)` is true are never picked; the next
+    best match takes their place.
     """
 
     ucl_end = ucl_end or window_end
@@ -442,6 +446,9 @@ def pick_other_matches(
     used = set()
 
     ucl = _rank(fd_matches, standings, window_start, ucl_end, codes={"CL"})
+
+    if skip is not None:
+        ucl = [item for item in ucl if not skip(item[3])]
 
     for _, _, _, m in ucl[: max(0, min(ucl_count, count))]:
         picked.append(m)
@@ -453,6 +460,8 @@ def pick_other_matches(
         if len(picked) >= count:
             break
         if code == "CL" or id(m) in used or per_comp.get(code, 0) >= max_per_comp:
+            continue
+        if skip is not None and skip(m):
             continue
         picked.append(m)
         used.add(id(m))
@@ -576,6 +585,30 @@ def maybe_add_other_matches(site, config, gameweek, fd_client, result, dry, fpl_
         report["errors"].append(f"{type(exc).__name__}: {exc}")
         return report
 
+    def code_of(m):
+        return str((m.get("competition") or {}).get("code") or "").upper()
+
+    def site_names(m):
+        label = competition_label(code_of(m), site_teams)
+        home = site_name_and_logo(m.get("homeTeam"), label, site_teams)[0]
+        away = site_name_and_logo(m.get("awayTeam"), label, site_teams)[0]
+        return home, away
+
+    skipped_same_team = []
+
+    def same_team(m):
+        # e.g. "Paris FC" resolved to the site's "PSG": the site rejects a
+        # match whose two teams are the same, which would drop the whole
+        # batch, so pick another match instead.
+        home, away = site_names(m)
+        if _norm(home) == _norm(away):
+            skipped_same_team.append(
+                f"{(m.get('homeTeam') or {}).get('name')} vs "
+                f"{(m.get('awayTeam') or {}).get('name')} (both became {home})"
+            )
+            return True
+        return False
+
     picked = pick_other_matches(
         fd_matches,
         standings,
@@ -585,7 +618,11 @@ def maybe_add_other_matches(site, config, gameweek, fd_client, result, dry, fpl_
         window_end,
         ucl_count=ucl_count,
         ucl_end=ucl_end,
+        skip=same_team,
     )
+
+    if skipped_same_team:
+        report["replaced_same_team"] = sorted(set(skipped_same_team))
 
     if not picked:
         report["skipped"] = "no suitable matches found"
