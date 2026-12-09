@@ -97,6 +97,30 @@ def admin_task_lines(result: dict) -> list:
                 f"({r.get('competition')}, {r.get('match_date')})"
                 + (f" | new team name(s): {', '.join(new)}" if new else "")
             )
+    if auto.get("source") and auto.get("added"):
+        lines.append(f"Other Leagues matches chosen by: {auto.get('source')}")
+    suggested = auto.get("suggested") or []
+    if suggested:
+        verb = "would suggest" if auto.get("preview") else "suggested"
+        lines.append(
+            f"Other Leagues: bot {verb} {len(suggested)} match(es) for "
+            f"{_fmt_gw(auto.get('gameweek'))}. Choose by {auto.get('choose_by')} "
+            "(Run workflow -> \"Other Leagues matches\", e.g. 2,5,7,11,14):"
+        )
+        for r in suggested:
+            lines.append(
+                f"  {r.get('n'):>2}. {r.get('home_team')} vs {r.get('away_team')} "
+                f"({r.get('competition')}, {r.get('match_date')})"
+            )
+        mail = auto.get("suggestions_email") or {}
+        if mail and not mail.get("sent"):
+            lines.append(f"WARNING suggestions email not sent: {mail.get('detail')}")
+    waiting = auto.get("waiting_for_choice") or {}
+    if waiting:
+        lines.append(
+            f"Other Leagues: waiting for your choice for {_fmt_gw(auto.get('gameweek'))} "
+            f"(bot's own picks added automatically after {waiting.get('choose_by')})."
+        )
     for err in (auto.get("errors") or [])[:3]:
         lines.append(f"Other Leagues auto-pick problem: {err}")
 

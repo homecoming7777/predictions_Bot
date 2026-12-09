@@ -25,6 +25,13 @@ on:
         required: false
         default: ""
         type: string
+      other_matches:
+        description: >-
+          Other Leagues matches: the numbers you chose from the suggestions
+          email, e.g. 2,5,7,11,14. Leave empty for a normal run.
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -95,6 +102,20 @@ jobs:
       - name: Run tests
         run: pytest -q
 
+      # Other Leagues suggestion list (choose mode) lives on the
+      # predictions-feed branch so its numbering stays the same between runs.
+      - name: Restore Other Leagues suggestions
+        continue-on-error: true
+        run: |
+          mkdir -p state
+          if git fetch -q --depth 1 origin predictions-feed \
+             && git show FETCH_HEAD:other_suggestions.json > state/other_suggestions.json 2>/dev/null; then
+            echo "Suggestions restored."
+          else
+            rm -f state/other_suggestions.json
+            echo "No stored suggestions."
+          fi
+
       - name: Run FPL Bot
         env:
           WEBSITE_URL: ${{ secrets.WEBSITE_URL }}
@@ -135,6 +156,10 @@ jobs:
 
           # bot_admin_api.php: kickoff sync + auto Other Leagues
           BOT_ADMIN_TOKEN: ${{ secrets.BOT_ADMIN_TOKEN }}
+
+          # Other Leagues: "choose" = email ~15 suggestions, you pick 5.
+          OTHER_LEAGUES_MODE: choose
+          OTHER_LEAGUES_PICKS: ${{ inputs.other_matches }}
 
           # Manual-run override (empty on scheduled/chained runs -> 24h)
           STUCK_MATCH_HOURS: ${{ inputs.stuck_hours }}
@@ -184,6 +209,33 @@ jobs:
             commit -q -m "Update upcoming gameweek feed"
           git push -q origin predictions-feed
           echo "Feed published."
+
+      - name: Save Other Leagues suggestions
+        if: always() && hashFiles('state/other_suggestions.json') != ''
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          DIR="$RUNNER_TEMP/suggestions-feed"
+          rm -rf "$DIR" && mkdir -p "$DIR" && cd "$DIR"
+          git init -q
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
+          if git fetch -q --depth 1 origin predictions-feed; then
+            git checkout -q -B predictions-feed FETCH_HEAD
+          else
+            git checkout -q --orphan predictions-feed
+          fi
+          cp "$GITHUB_WORKSPACE/state/other_suggestions.json" other_suggestions.json
+          git add other_suggestions.json
+          if git diff --cached --quiet; then
+            echo "Suggestions unchanged."
+            exit 0
+          fi
+          git -c user.name="predictions-bot" -c user.email="predictions-bot@users.noreply.github.com" \
+            commit -q -m "Update Other Leagues suggestions"
+          git push -q origin predictions-feed
+          echo "Suggestions saved."
 
       - name: Save match schedule for the gate
         if: always() && hashFiles('state/match_schedule.json') != ''
