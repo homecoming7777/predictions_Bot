@@ -1,7 +1,7 @@
 {
   "gameweek": 15,
   "site_timezone": "Africa/Casablanca",
-  "deadline_site_time": null,
+  "deadline_site_time": "2026-12-12 15:00:00",
   "first_kickoff_utc": "2026-12-12T15:00:00+00:00",
   "match_count": 10,
   "premier_league_count": 10,
