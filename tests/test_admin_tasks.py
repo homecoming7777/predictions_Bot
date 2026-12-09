@@ -316,6 +316,35 @@ def test_maybe_add_other_matches_posts_payload(monkeypatch):
     assert "bot added 1 match" in text
 
 
+def test_maybe_add_replaces_match_whose_teams_become_the_same(monkeypatch):
+    # Paris FC matched the site's "PSG" -> "PSG vs PSG"; the site rejected
+    # the whole batch. That match must be replaced by the next best one.
+    monkeypatch.setattr(at, "_now", lambda: NOW)
+    first = NOW + timedelta(days=2)
+    pl = [_site(i, f"PL{i}", f"PLX{i}", first + timedelta(hours=i)) for i in range(10)]
+    site = FakeSite(
+        matches=pl,
+        teams=[{"competition": "Ligue 1", "team": "PSG", "pic": "/Ligue1_Teams/psg.png"}],
+        responses={"add_other_matches": {"success": True, "added": 1}},
+    )
+    fd = FakeFD(
+        [
+            _fd(1, "FL1", first + timedelta(hours=4), "Paris Saint-Germain FC", "Paris FC", 1, 2),
+            _fd(2, "FL1", first + timedelta(hours=5), "Olympique Lyonnais", "Olympique de Marseille", 3, 4),
+            _fd(3, "FL1", first + timedelta(hours=6), "Stade Rennais FC 1901", "LOSC Lille", 5, 6),
+        ],
+        {"FL1": {1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6}},
+    )
+    result = {}
+
+    at.maybe_add_other_matches(site, _config(), 14, fd, result, dry=False, fpl_bootstrap={"events": []})
+
+    rows = json.loads(site.posts[0][1]["matches"])
+    assert all(r["home_team"] != r["away_team"] for r in rows)
+    assert {r["home_team"] for r in rows} == {"Olympique Lyonnais", "Stade Rennais FC 1901"}
+    assert result["other_leagues_auto"]["replaced_same_team"]
+
+
 def test_maybe_add_skips_when_gameweek_already_has_other_matches(monkeypatch):
     monkeypatch.setattr(at, "_now", lambda: NOW)
     first = NOW + timedelta(days=2)
