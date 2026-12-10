@@ -107,19 +107,19 @@
       "has_result": false
     },
     {
+      "match_id": 295,
+      "home_team": "Wac",
+      "away_team": "Mas",
+      "competition": "Botola pro",
+      "kickoff_site_time": "2026-12-13 19:00:00",
+      "kickoff_utc": "2026-12-13T19:00:00+00:00",
+      "has_result": false
+    },
+    {
       "match_id": 292,
       "home_team": "Napoli",
       "away_team": "Milan",
       "competition": "Seria A",
-      "kickoff_site_time": "2026-12-13 19:45:00",
-      "kickoff_utc": "2026-12-13T19:45:00+00:00",
-      "has_result": false
-    },
-    {
-      "match_id": 293,
-      "home_team": "Lyon",
-      "away_team": "Marseille",
-      "competition": "Ligue 1",
       "kickoff_site_time": "2026-12-13 19:45:00",
       "kickoff_utc": "2026-12-13T19:45:00+00:00",
       "has_result": false
@@ -143,5 +143,5 @@
       "has_result": false
     }
   ],
-  "matches_changed_at": "2026-12-09T23:27:23+00:00"
+  "matches_changed_at": "2026-12-10T00:28:56+00:00"
 }
