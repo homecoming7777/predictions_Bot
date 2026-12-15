@@ -55,8 +55,10 @@ UCL_MAX_DAYS_AFTER_LAST_PL = 7     # must match bot_admin_api.php
 # "choose" mode: the admin gets ~15 suggestions by email and picks 5 with
 # a manual workflow run (input "other_matches", e.g. "2,5,7,11,14").
 SUGGESTIONS_PATH = Path("state") / "other_suggestions.json"
-SUGGESTION_COUNT = 15
-SUGGESTION_MAX_PER_COMP = 4
+SUGGESTION_COUNT = 20
+SUGGESTION_MAX_PER_COMP = 6
+SUGGESTION_EXTRA_COMPETITIONS = ["DED", "PPL"]
+SUGGESTIONS_VERSION = 2
 SUGGESTION_UCL_COUNT = 5
 CHOICE_FALLBACK_HOURS = 26         # no choice by first PL kickoff - 26h
                                    # (~24h before the deadline) -> auto top 5
@@ -694,6 +696,10 @@ def maybe_add_other_matches(site, config, gameweek, fd_client, result, dry, fpl_
             report["source"] = f"your choice ({picks_raw})"
             return _post_rows(site, gameweek, rows, report, dry)
 
+        if stored is not None and int(stored.get("version") or 1) < SUGGESTIONS_VERSION and not fallback_due:
+            report["suggestions_refreshed"] = "older shorter list replaced by a longer one"
+            stored = None
+
         if stored is not None and not fallback_due:
             report["waiting_for_choice"] = {
                 "suggestions": len(stored.get("rows") or []),
@@ -724,13 +730,27 @@ def maybe_add_other_matches(site, config, gameweek, fd_client, result, dry, fpl_
         "next_deadline": next_deadline.isoformat() if next_deadline else None,
     }
 
+    suggest_now = choose_mode and not fallback_due
+    fetch_codes = list(codes)
+
+    if suggest_now:
+        for extra in SUGGESTION_EXTRA_COMPETITIONS:
+            if extra not in fetch_codes:
+                fetch_codes.append(extra)
+
     try:
         fd_matches = fd_client.matches(
-            first_pl.date(), max(window_end, ucl_end).date(), competitions=codes
+            first_pl.date(), max(window_end, ucl_end).date(), competitions=fetch_codes
         )
 
+        if not suggest_now:
+            fd_matches = [
+                m for m in fd_matches
+                if str((m.get("competition") or {}).get("code") or "").upper() in codes
+            ]
+
         standings = {}
-        for code in codes:
+        for code in fetch_codes:
             try:
                 standings[code] = fd_client.standings(code)
             except Exception as exc:
@@ -823,6 +843,7 @@ def maybe_add_other_matches(site, config, gameweek, fd_client, result, dry, fpl_
 
         save_suggestions(
             {
+                "version": SUGGESTIONS_VERSION,
                 "gameweek": int(gameweek),
                 "created_at": now.isoformat(),
                 "fallback_at": fallback_at.isoformat(),

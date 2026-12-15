@@ -506,7 +506,7 @@ def test_choose_mode_emails_suggestions_and_adds_nothing(monkeypatch, tmp_path):
     report = result["other_leagues_auto"]
     assert site.posts == []
     assert len(report["suggested"]) == at.SUGGESTION_COUNT
-    assert [r["n"] for r in report["suggested"]] == list(range(1, 16))
+    assert [r["n"] for r in report["suggested"]] == list(range(1, at.SUGGESTION_COUNT + 1))
     assert len(sent) == 1 and "GW15" in sent[0][0] and "2,5,7,11,14" in sent[0][1]
     assert at.load_suggestions()["gameweek"] == 15
 
@@ -514,7 +514,7 @@ def test_choose_mode_emails_suggestions_and_adds_nothing(monkeypatch, tmp_path):
     result = {}
     at.maybe_add_other_matches(site, _config(other_leagues_mode="choose"), 15, fd, result, dry=False,
                                fpl_bootstrap={"events": []})
-    assert result["other_leagues_auto"]["waiting_for_choice"]["suggestions"] == 15
+    assert result["other_leagues_auto"]["waiting_for_choice"]["suggestions"] == at.SUGGESTION_COUNT
     assert site.posts == [] and len(sent) == 1
 
 
@@ -577,3 +577,60 @@ def test_choose_mode_ignores_suggestions_of_another_gameweek(monkeypatch, tmp_pa
                                15, fd, result, dry=False, fpl_bootstrap={"events": []})
     assert site.posts == []
     assert "no suggestion list for GW15" in result["other_leagues_auto"]["errors"][0]
+
+
+def test_choose_mode_suggests_more_than_12_with_three_leagues(monkeypatch, tmp_path):
+    monkeypatch.setattr(at, "_now", lambda: NOW)
+    monkeypatch.setattr(at, "SUGGESTIONS_PATH", tmp_path / "other_suggestions.json")
+    monkeypatch.setattr(at, "_send_email", lambda cfg, subj, body: (True, "me"))
+    first = NOW + timedelta(days=2)
+    pl = [_site(i, f"PL{i}", f"PLX{i}", first + timedelta(hours=i)) for i in range(10)]
+    codes = ["PD"] * 6 + ["SA"] * 6 + ["BL1"] * 6 + ["DED"] * 3 + ["PPL"] * 3
+    fd_list = [
+        _fd(i, code, first + timedelta(hours=3 + i % 9), f"Home{i} FC", f"Away{i} FC", 100 + 2 * i, 101 + 2 * i)
+        for i, code in enumerate(codes, start=1)
+    ]
+    standings = {c: {i: i for i in range(100, 160)} for c in ("PD", "SA", "BL1", "DED", "PPL")}
+    result = {}
+
+    at.maybe_add_other_matches(FakeSite(matches=pl), _config(other_leagues_mode="choose"), 16,
+                               FakeFD(fd_list, standings), result, dry=False, fpl_bootstrap={"events": []})
+
+    rows = result["other_leagues_auto"]["suggested"]
+    assert len(rows) >= 15
+    labels = {r["competition"] for r in rows}
+    assert {"Eredivisie", "Primeira Liga"} & labels
+    assert at.load_suggestions()["version"] == at.SUGGESTIONS_VERSION
+
+
+def test_old_short_list_is_replaced_once(monkeypatch, tmp_path):
+    sent, pl, fd = _choose_setup(monkeypatch, tmp_path)
+    at.save_suggestions({"gameweek": 15, "rows": [{"n": 1}], "fallback_at": "x"})
+    result = {}
+
+    at.maybe_add_other_matches(FakeSite(matches=pl), _config(other_leagues_mode="choose"), 15, fd, result,
+                               dry=False, fpl_bootstrap={"events": []})
+
+    assert result["other_leagues_auto"].get("suggestions_refreshed")
+    assert len(result["other_leagues_auto"]["suggested"]) > 1 and len(sent) == 1
+
+    result = {}
+    at.maybe_add_other_matches(FakeSite(matches=pl), _config(other_leagues_mode="choose"), 15, fd, result,
+                               dry=False, fpl_bootstrap={"events": []})
+    assert "waiting_for_choice" in result["other_leagues_auto"] and len(sent) == 1
+
+
+def test_fallback_uses_only_configured_leagues(monkeypatch, tmp_path):
+    sent, pl, _ = _choose_setup(monkeypatch, tmp_path, now_offset_days=1)
+    first = NOW + timedelta(days=1)
+    fd_list = [_fd(1, "DED", first + timedelta(hours=3), "Ajax", "PSV", 1, 2),
+               _fd(2, "PD", first + timedelta(hours=4), "Home2 FC", "Away2 FC", 3, 4)]
+    site = FakeSite(matches=pl, responses={"add_other_matches": {"success": True}})
+    result = {}
+
+    at.maybe_add_other_matches(site, _config(other_leagues_mode="choose"), 15,
+                               FakeFD(fd_list, {"PD": {3: 1, 4: 2}, "DED": {1: 1, 2: 2}}), result,
+                               dry=False, fpl_bootstrap={"events": []})
+
+    rows = json.loads(site.posts[0][1]["matches"])
+    assert [r["competition"] for r in rows] == ["LaLiga"]
