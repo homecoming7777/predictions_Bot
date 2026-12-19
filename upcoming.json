@@ -32,7 +32,7 @@
       "competition": "Premier League",
       "kickoff_site_time": "2026-12-19 15:00:00",
       "kickoff_utc": "2026-12-19T15:00:00+00:00",
-      "has_result": false
+      "has_result": true
     },
     {
       "match_id": 299,
@@ -41,7 +41,7 @@
       "competition": "Premier League",
       "kickoff_site_time": "2026-12-19 15:00:00",
       "kickoff_utc": "2026-12-19T15:00:00+00:00",
-      "has_result": false
+      "has_result": true
     },
     {
       "match_id": 306,
