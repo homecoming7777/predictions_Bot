@@ -50,7 +50,7 @@
       "competition": "Seria A",
       "kickoff_site_time": "2026-12-19 17:00:00",
       "kickoff_utc": "2026-12-19T17:00:00+00:00",
-      "has_result": false
+      "has_result": true
     },
     {
       "match_id": 300,
@@ -68,7 +68,7 @@
       "competition": "Bundesliga",
       "kickoff_site_time": "2026-12-19 17:30:00",
       "kickoff_utc": "2026-12-19T17:30:00+00:00",
-      "has_result": false
+      "has_result": true
     },
     {
       "match_id": 308,
