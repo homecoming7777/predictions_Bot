@@ -1,147 +1,102 @@
 {
-  "gameweek": 16,
+  "gameweek": 17,
   "site_timezone": "Africa/Casablanca",
-  "deadline_site_time": "2026-12-19 12:30:00",
-  "first_kickoff_utc": "2026-12-19T12:30:00+00:00",
-  "match_count": 15,
+  "deadline_site_time": null,
+  "first_kickoff_utc": "2026-12-26T12:30:00+00:00",
+  "match_count": 10,
   "premier_league_count": 10,
-  "started": true,
+  "started": false,
   "matches": [
     {
-      "match_id": 296,
-      "home_team": "Brentford",
-      "away_team": "Newcastle",
+      "match_id": 311,
+      "home_team": "Aston Villa",
+      "away_team": "Leeds",
       "competition": "Premier League",
-      "kickoff_site_time": "2026-12-19 12:30:00",
-      "kickoff_utc": "2026-12-19T12:30:00+00:00",
-      "has_result": true
+      "kickoff_site_time": "2026-12-26 12:30:00",
+      "kickoff_utc": "2026-12-26T12:30:00+00:00",
+      "has_result": false
     },
     {
-      "match_id": 297,
-      "home_team": "Bournemouth",
-      "away_team": "Coventry City",
+      "match_id": 312,
+      "home_team": "Everton",
+      "away_team": "Sunderland",
       "competition": "Premier League",
-      "kickoff_site_time": "2026-12-19 15:00:00",
-      "kickoff_utc": "2026-12-19T15:00:00+00:00",
-      "has_result": true
+      "kickoff_site_time": "2026-12-26 15:00:00",
+      "kickoff_utc": "2026-12-26T15:00:00+00:00",
+      "has_result": false
     },
     {
-      "match_id": 298,
-      "home_team": "Leeds",
-      "away_team": "Fulham",
+      "match_id": 313,
+      "home_team": "Fulham",
+      "away_team": "Brighton",
       "competition": "Premier League",
-      "kickoff_site_time": "2026-12-19 15:00:00",
-      "kickoff_utc": "2026-12-19T15:00:00+00:00",
-      "has_result": true
+      "kickoff_site_time": "2026-12-26 15:00:00",
+      "kickoff_utc": "2026-12-26T15:00:00+00:00",
+      "has_result": false
     },
     {
-      "match_id": 299,
-      "home_team": "Man City",
-      "away_team": "Hull City",
+      "match_id": 314,
+      "home_team": "Ipswich Town",
+      "away_team": "Brentford",
       "competition": "Premier League",
-      "kickoff_site_time": "2026-12-19 15:00:00",
-      "kickoff_utc": "2026-12-19T15:00:00+00:00",
-      "has_result": true
+      "kickoff_site_time": "2026-12-26 15:00:00",
+      "kickoff_utc": "2026-12-26T15:00:00+00:00",
+      "has_result": false
     },
     {
-      "match_id": 306,
-      "home_team": "Milan",
-      "away_team": "Como",
-      "competition": "Seria A",
-      "kickoff_site_time": "2026-12-19 17:00:00",
-      "kickoff_utc": "2026-12-19T17:00:00+00:00",
-      "has_result": true
-    },
-    {
-      "match_id": 300,
-      "home_team": "Liverpool",
-      "away_team": "Spurs",
+      "match_id": 315,
+      "home_team": "Spurs",
+      "away_team": "Bournemouth",
       "competition": "Premier League",
-      "kickoff_site_time": "2026-12-19 17:30:00",
-      "kickoff_utc": "2026-12-19T17:30:00+00:00",
-      "has_result": true
+      "kickoff_site_time": "2026-12-26 15:00:00",
+      "kickoff_utc": "2026-12-26T15:00:00+00:00",
+      "has_result": false
     },
     {
-      "match_id": 307,
-      "home_team": "Leipzig",
-      "away_team": "Dortmund",
-      "competition": "Bundesliga",
-      "kickoff_site_time": "2026-12-19 17:30:00",
-      "kickoff_utc": "2026-12-19T17:30:00+00:00",
-      "has_result": true
-    },
-    {
-      "match_id": 308,
-      "home_team": "Roma",
-      "away_team": "Juve",
-      "competition": "Seria A",
-      "kickoff_site_time": "2026-12-19 19:45:00",
-      "kickoff_utc": "2026-12-19T19:45:00+00:00",
-      "has_result": true
-    },
-    {
-      "match_id": 309,
-      "home_team": "Barcelona",
-      "away_team": "Real sociedad",
-      "competition": "LaLiga",
-      "kickoff_site_time": "2026-12-19 20:00:00",
-      "kickoff_utc": "2026-12-19T20:00:00+00:00",
-      "has_result": true
-    },
-    {
-      "match_id": 301,
-      "home_team": "Brighton",
-      "away_team": "Ipswich Town",
+      "match_id": 316,
+      "home_team": "Hull City",
+      "away_team": "Liverpool",
       "competition": "Premier League",
-      "kickoff_site_time": "2026-12-20 14:00:00",
-      "kickoff_utc": "2026-12-20T14:00:00+00:00",
-      "has_result": true
+      "kickoff_site_time": "2026-12-26 17:30:00",
+      "kickoff_utc": "2026-12-26T17:30:00+00:00",
+      "has_result": false
     },
     {
-      "match_id": 302,
-      "home_team": "Nott'm Forest",
-      "away_team": "Everton",
+      "match_id": 317,
+      "home_team": "Newcastle",
+      "away_team": "Man City",
       "competition": "Premier League",
-      "kickoff_site_time": "2026-12-20 14:00:00",
-      "kickoff_utc": "2026-12-20T14:00:00+00:00",
-      "has_result": true
+      "kickoff_site_time": "2026-12-26 20:00:00",
+      "kickoff_utc": "2026-12-26T20:00:00+00:00",
+      "has_result": false
     },
     {
-      "match_id": 303,
-      "home_team": "Sunderland",
-      "away_team": "Crystal Palace",
+      "match_id": 318,
+      "home_team": "Coventry City",
+      "away_team": "Chelsea",
       "competition": "Premier League",
-      "kickoff_site_time": "2026-12-20 14:00:00",
-      "kickoff_utc": "2026-12-20T14:00:00+00:00",
-      "has_result": true
+      "kickoff_site_time": "2026-12-27 14:00:00",
+      "kickoff_utc": "2026-12-27T14:00:00+00:00",
+      "has_result": false
     },
     {
-      "match_id": 304,
-      "home_team": "Arsenal",
-      "away_team": "Man Utd",
+      "match_id": 319,
+      "home_team": "Man Utd",
+      "away_team": "Nott'm Forest",
       "competition": "Premier League",
-      "kickoff_site_time": "2026-12-20 16:30:00",
-      "kickoff_utc": "2026-12-20T16:30:00+00:00",
-      "has_result": true
+      "kickoff_site_time": "2026-12-27 16:30:00",
+      "kickoff_utc": "2026-12-27T16:30:00+00:00",
+      "has_result": false
     },
     {
-      "match_id": 310,
-      "home_team": "Deportivo",
-      "away_team": "Real Madrid",
-      "competition": "LaLiga",
-      "kickoff_site_time": "2026-12-20 20:00:00",
-      "kickoff_utc": "2026-12-20T20:00:00+00:00",
-      "has_result": true
-    },
-    {
-      "match_id": 305,
-      "home_team": "Chelsea",
-      "away_team": "Aston Villa",
+      "match_id": 320,
+      "home_team": "Crystal Palace",
+      "away_team": "Arsenal",
       "competition": "Premier League",
-      "kickoff_site_time": "2026-12-21 20:00:00",
-      "kickoff_utc": "2026-12-21T20:00:00+00:00",
+      "kickoff_site_time": "2026-12-27 19:00:00",
+      "kickoff_utc": "2026-12-27T19:00:00+00:00",
       "has_result": false
     }
   ],
-  "matches_changed_at": "2026-12-15T10:39:17+00:00"
+  "matches_changed_at": "2026-12-21T22:23:22+00:00"
 }
