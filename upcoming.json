@@ -2,18 +2,18 @@
   "gameweek": 17,
   "site_timezone": "Africa/Casablanca",
   "deadline_site_time": "2026-12-26 12:30:00",
-  "first_kickoff_utc": "2026-12-24T19:00:00+00:00",
+  "first_kickoff_utc": "2026-12-24T18:00:00+00:00",
   "match_count": 15,
   "premier_league_count": 10,
-  "started": false,
+  "started": true,
   "matches": [
     {
       "match_id": 321,
       "home_team": "Raja Ca",
       "away_team": "Wydad",
       "competition": "Botola pro",
-      "kickoff_site_time": "2026-12-24 19:00:00",
-      "kickoff_utc": "2026-12-24T19:00:00+00:00",
+      "kickoff_site_time": "2026-12-24 18:00:00",
+      "kickoff_utc": "2026-12-24T18:00:00+00:00",
       "has_result": false
     },
     {
