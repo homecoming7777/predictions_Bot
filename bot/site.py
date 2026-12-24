@@ -225,13 +225,22 @@ class Site:
         self._goto(self.c.login_url)
 
         if "login.php" in self.page.url.lower():
-            email = self.page.locator('input[name="email"]')
-            password = self.page.locator('input[name="password"]')
+            form = self.page.locator('form:has(input[name="password"])').first
+            in_form = form.count() > 0
+            scope = form if in_form else self.page
+
+            email = scope.locator('input[name="email"]').first
+            password = scope.locator('input[name="password"]').first
 
             email.fill(self.c.admin_email)
             password.fill(self.c.admin_password)
 
-            self.page.locator('button[type="submit"]').click()
+            submit = scope.locator('button[type="submit"], input[type="submit"]')
+
+            if in_form and submit.count() > 0:
+                submit.first.click()
+            else:
+                password.press("Enter")
 
             try:
                 self.page.wait_for_load_state(
