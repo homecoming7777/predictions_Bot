@@ -1,7 +1,7 @@
 {
   "gameweek": 19,
   "site_timezone": "Africa/Casablanca",
-  "deadline_site_time": null,
+  "deadline_site_time": "2027-01-01 20:00:00",
   "first_kickoff_utc": "2027-01-01T20:00:00+00:00",
   "match_count": 15,
   "premier_league_count": 10,
