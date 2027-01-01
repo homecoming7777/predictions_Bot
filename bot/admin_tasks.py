@@ -25,7 +25,7 @@ import re
 from zoneinfo import ZoneInfo
 
 from . import results as results_mod
-from .espn_results import names_match, site_kickoff_utc, _norm
+from .espn_results import names_match, site_kickoff_utc, team_key, _norm
 from .football_data_results import (
     POSTPONED_STATUSES,
     codes_for_competition,
@@ -388,8 +388,18 @@ def site_name_and_logo(fd_team, label, site_teams):
 
     crest = (fd_team or {}).get("crest") or ""
 
-    for _, team, pic in same_comp + [r for r in rows if r not in same_comp]:
-        if names_match(team, espn_like):
+    ordered = same_comp + [r for r in rows if r not in same_comp]
+    keys = {team_key(v) for v in espn_like.values()} - {""}
+
+    for _, team, pic in ordered:
+        if team_key(team) in keys:
+            return team, safe_logo(pic, crest), True
+
+    short = (fd_team or {}).get("shortName") or (fd_team or {}).get("name")
+    short_only = {"displayName": short, "shortDisplayName": short, "name": short}
+
+    for _, team, pic in ordered:
+        if names_match(team, short_only):
             return team, safe_logo(pic, crest), True
 
     name = (fd_team or {}).get("shortName") or (fd_team or {}).get("name") or "?"
