@@ -634,3 +634,17 @@ def test_fallback_uses_only_configured_leagues(monkeypatch, tmp_path):
 
     rows = json.loads(site.posts[0][1]["matches"])
     assert [r["competition"] for r in rows] == ["LaLiga"]
+
+
+def test_rayo_vallecano_is_not_renamed_to_madrid():
+    site_teams = [
+        {"competition": "LaLiga", "team": "Madrid", "pic": "https://x/rm.png"},
+        {"competition": "LaLiga", "team": "Atl.Madrid", "pic": "https://x/atm.png"},
+    ]
+    rayo = {"name": "Rayo Vallecano de Madrid", "shortName": "Rayo Vallecano", "crest": "https://x/rayo.png"}
+    real = {"name": "Real Madrid CF", "shortName": "Real Madrid", "crest": "https://x/rm2.png"}
+    atm = {"name": "Club Atlético de Madrid", "shortName": "Atleti", "crest": "https://x/atm2.png"}
+
+    assert at.site_name_and_logo(rayo, "LaLiga", site_teams)[0] == "Rayo Vallecano"
+    assert at.site_name_and_logo(real, "LaLiga", site_teams)[0] == "Madrid"
+    assert at.site_name_and_logo(atm, "LaLiga", site_teams)[0] == "Atl.Madrid"
